@@ -276,6 +276,8 @@ OpenWiki runs in one of two modes. Bare `openwiki`, `openwiki --init`, and `open
 
 By default the CLI stays open after a run so you can send follow-up messages. Add `-p` / `--print` for a one-shot, non-interactive run that prints the final output and exits. `--init` and `--update` auto-exit on success in an interactive terminal, so the same command works one-shot or interactively.
 
+Interactive sessions run full-screen in the terminal's alternate buffer (via [`fullscreen-ink`](https://github.com/DaniGuardiola/fullscreen-ink)) and scroll through a viewport ([`ink-scroll-view`](https://github.com/ByteLandTechnology/ink-scroll-view)): mouse wheel or PageUp/PageDown scrolls history, new output follows the bottom while you are there, and the previous terminal content is restored on exit.
+
 ### Parallel page workers
 
 Native repository `init` and `update` runs can document several pages at once:

@@ -4,6 +4,8 @@
 
 ### Minor Changes
 
+- Full-screen interactive TUI: the chat/run surface now renders in the alternate screen buffer (`fullscreen-ink`) inside a scrollable viewport (`ink-scroll-view`), with SGR mouse-wheel and PageUp/PageDown scrolling, bottom-follow for new output, and main-screen restoration on exit (including hard `process.exit` paths).
+
 - No telemetry: removed the PostHog client, install ID, first-run disclosure, `--telemetry-file` flag, and the release build-channel stamp. Error-classification helpers used by diagnostics are kept; nothing about a run is reported anywhere.
 
 - Bilibili connector (personal mode): captures video metadata, timestamped closed captions and AI summaries from public bilibili APIs. Metadata works anonymously; captions and summaries use a `SESSDATA` login cookie stored in `~/.openwiki/.env`. Configure videos (URLs/BV ids) or UP host mids in `~/.openwiki/connectors/bilibili/config.json`, then `openwiki ingest bilibili`.

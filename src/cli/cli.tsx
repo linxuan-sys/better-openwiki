@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 import React from "react";
-import { render } from "ink";
+import {
+  restoreScreenOnExit,
+  ScrollShell,
+  withFullScreen,
+} from "./components/scroll-shell.js";
 import { installCrashGuard } from "../agent/crash-guard.js";
 import { loadOpenWikiEnv } from "../config/env.js";
 import {
@@ -84,6 +88,13 @@ async function runStandardCommand(
   } else if (shouldRunNonInteractively(command, process.stdin.isTTY === true)) {
     await runPrintCommand(command);
   } else {
-    render(<App command={command} />, { exitOnCtrlC: false });
+    restoreScreenOnExit();
+    const screen = withFullScreen(
+      <ScrollShell>
+        <App command={command} />
+      </ScrollShell>,
+      { exitOnCtrlC: false },
+    );
+    await screen.start();
   }
 }
