@@ -31,7 +31,7 @@ export interface SecretInputMode {
   /**
    * Which secret is being captured, so the handler knows how to persist it.
    */
-  kind: "api-key" | "langsmith-key";
+  kind: "api-key" | "base-url" | "langsmith-key";
 
   /**
    * Human-readable label shown in the masked prompt.
@@ -115,6 +115,8 @@ export type ModelMenuOption =
       kind: "model";
       label: string;
       modelId: string;
+      provider: string;
+      providerLabel: string;
     }
   | {
       kind: "custom";

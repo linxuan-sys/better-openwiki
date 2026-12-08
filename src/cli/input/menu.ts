@@ -1,8 +1,9 @@
 import type { Key } from "ink";
 import {
+  getProviderLabel,
   getProviderModelOptions,
-  OPENWIKI_MODEL_ID_ENV_KEY,
-  OPENWIKI_PROVIDER_ENV_KEY,
+  hasProviderCredential,
+  SELECTABLE_OPENWIKI_PROVIDERS,
   type OpenWikiProvider,
 } from "../../config/constants.js";
 import { getReasoningCapability } from "../../config/reasoning.js";
@@ -19,12 +20,12 @@ import type {
  */
 export const slashCommandOptions: SlashCommandOption[] = [
   {
-    description: "Switch the model provider",
+    description: "Store a provider API key",
     id: "provider",
     label: "/provider",
   },
   {
-    description: "Switch the current provider model",
+    description: "Pick a model from your configured providers",
     id: "model",
     label: "/model",
   },
@@ -109,7 +110,7 @@ export function syncMenuStateForInput(
       kind: "model",
       selectedIndex: clampMenuIndex(
         selectedIndex,
-        getModelMenuOptions(currentModelId, currentProvider).length,
+        getModelMenuOptions().length,
       ),
     };
   }
@@ -170,7 +171,7 @@ export function moveMenuSelection(
 
   const itemCount =
     menuState.kind === "model"
-      ? getModelMenuOptions(currentModelId, currentProvider).length
+      ? getModelMenuOptions().length
       : menuState.kind === "effort"
         ? getReasoningEffortMenuOptions(currentProvider, currentModelId).length
         : menuState.kind === "provider"
@@ -203,11 +204,11 @@ export function getCurrentModelOptionIndex(
   currentModelId: string,
   currentProvider: OpenWikiProvider,
 ): number {
-  const matchingIndex = getModelMenuOptions(
-    currentModelId,
-    currentProvider,
-  ).findIndex(
-    (option) => option.kind === "model" && option.modelId === currentModelId,
+  const matchingIndex = getModelMenuOptions().findIndex(
+    (option) =>
+      option.kind === "model" &&
+      option.modelId === currentModelId &&
+      option.provider === currentProvider,
   );
 
   return matchingIndex === -1 ? 0 : matchingIndex;
@@ -234,46 +235,33 @@ export function getProviderMenuQuery(input: string): string {
 }
 
 /**
- * Builds the model-menu rows for a provider: the current model plus the
- * provider's preset models (deduped, current first), each labeled with its
- * preset name when known, followed by a "Custom model ID" row.
+ * Builds the model-menu rows grouped by provider: every provider with a usable
+ * credential contributes its preset models, each row carrying its provider
+ * label, followed by a "Custom model ID" row. With no credentials the menu is
+ * empty so nothing unusable is offered.
  */
-export function getModelMenuOptions(
-  currentModelId: string,
-  currentProvider: OpenWikiProvider,
-): ModelMenuOption[] {
-  const configuredProvider = process.env[OPENWIKI_PROVIDER_ENV_KEY]?.trim();
-  const configuredModel = process.env[OPENWIKI_MODEL_ID_ENV_KEY]?.trim();
-  if (!configuredProvider && !configuredModel) {
+export function getModelMenuOptions(): ModelMenuOption[] {
+  const rows: ModelMenuOption[] = [];
+  for (const provider of SELECTABLE_OPENWIKI_PROVIDERS) {
+    if (!hasProviderCredential(provider)) {
+      continue;
+    }
+    const providerLabel = getProviderLabel(provider);
+    for (const model of getProviderModelOptions(provider)) {
+      rows.push({
+        kind: "model",
+        label: model.id,
+        modelId: model.id,
+        provider,
+        providerLabel,
+      });
+    }
+  }
+  if (rows.length === 0) {
     return [];
   }
-  const presets = configuredProvider
-    ? getProviderModelOptions(currentProvider)
-    : [];
-  const modelIds = Array.from(
-    new Set(
-      [
-        configuredProvider ? currentModelId : (configuredModel ?? ""),
-        ...presets.map((model) => model.id),
-      ].filter(Boolean),
-    ),
-  );
-
-  return [
-    ...modelIds.map((modelId) => {
-      const preset = presets.find((model) => model.id === modelId);
-
-      return {
-        kind: "model" as const,
-        label: preset ? `${preset.label} ${modelId}` : modelId,
-        modelId,
-      };
-    }),
-    {
-      kind: "custom" as const,
-      label: "Custom model ID",
-    },
-  ];
+  rows.push({ kind: "custom", label: "Custom model ID" });
+  return rows;
 }
 
 /**

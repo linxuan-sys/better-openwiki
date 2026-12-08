@@ -25,11 +25,14 @@ const MODEL = "claude-opus-4-8";
 beforeEach(() => {
   process.env.OPENWIKI_PROVIDER = PROVIDER;
   process.env.OPENWIKI_MODEL_ID = MODEL;
+  process.env.ANTHROPIC_API_KEY = "test-key";
 });
 
 afterEach(() => {
   delete process.env.OPENWIKI_PROVIDER;
   delete process.env.OPENWIKI_MODEL_ID;
+  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.ANTHROPIC_BASE_URL;
 });
 
 /**
@@ -165,10 +168,16 @@ describe("getCurrentProviderOptionIndex", () => {
 });
 
 describe("getModelMenuOptions", () => {
-  test("lists the current model first and ends with a custom row", () => {
-    const options = getModelMenuOptions(MODEL, PROVIDER);
+  test("lists keyed providers' models with provider labels and a custom row", () => {
+    const options = getModelMenuOptions();
 
-    expect(options[0]).toMatchObject({ kind: "model", modelId: MODEL });
+    expect(options).toContainEqual({
+      kind: "model",
+      label: MODEL,
+      modelId: MODEL,
+      provider: PROVIDER,
+      providerLabel: "Anthropic",
+    });
     expect(options.at(-1)).toEqual({
       kind: "custom",
       label: "Custom model ID",
@@ -176,25 +185,36 @@ describe("getModelMenuOptions", () => {
   });
 
   test("does not duplicate a preset model that is also current", () => {
-    const options = getModelMenuOptions(MODEL, PROVIDER);
+    const options = getModelMenuOptions();
     const rows = options.filter(
       (option) => option.kind === "model" && option.modelId === MODEL,
     );
     expect(rows).toHaveLength(1);
   });
 
-  test("shows nothing when neither provider nor model is configured", () => {
+  test("offers only keyless local providers when no credential is stored", () => {
     delete process.env.OPENWIKI_PROVIDER;
     delete process.env.OPENWIKI_MODEL_ID;
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_BASE_URL;
 
-    expect(getModelMenuOptions("gpt-5.6-terra", "openai")).toEqual([]);
+    const options = getModelMenuOptions();
+    expect(
+      options.some(
+        (option) => option.kind === "model" && option.provider === PROVIDER,
+      ),
+    ).toBe(false);
+    expect(options.at(-1)).toEqual({
+      kind: "custom",
+      label: "Custom model ID",
+    });
   });
 });
 
 describe("getCurrentModelOptionIndex", () => {
   test("finds the row for the current model", () => {
     const index = getCurrentModelOptionIndex(MODEL, PROVIDER);
-    const options = getModelMenuOptions(MODEL, PROVIDER);
+    const options = getModelMenuOptions();
     expect(options[index]).toMatchObject({ kind: "model", modelId: MODEL });
   });
 });

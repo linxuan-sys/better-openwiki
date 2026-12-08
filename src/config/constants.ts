@@ -226,6 +226,21 @@ export function providerRequiresApiKey(
   return config.requiresApiKey !== false && config.apiKeyEnvKey !== undefined;
 }
 
+/**
+ * Return whether a provider is usable right now: a stored API key, or a
+ * keyless local endpoint. A base URL alone is not a credential.
+ */
+export function hasProviderCredential(
+  provider: OpenWikiProvider,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const config = getProviderConfig(provider);
+  if (config.requiresApiKey === false) {
+    return true;
+  }
+  return Boolean(config.apiKeyEnvKey && env[config.apiKeyEnvKey]?.trim());
+}
+
 export function providerUsesResponsesApi(
   provider: OpenWikiProvider,
   modelId: string,

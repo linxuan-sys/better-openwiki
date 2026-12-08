@@ -8,11 +8,9 @@ import type {
   OpenWikiRunOptions,
 } from "../../agent/types.js";
 import {
-  getDefaultModelId,
   getMissingProviderEnvKey,
   getProviderCredentialHint,
   getProviderLabel,
-  getProviderModelOptions,
   OPENWIKI_MODEL_ID_ENV_KEY,
   OPENWIKI_PROVIDER_ENV_KEY,
   OPENWIKI_REASONING_EFFORT_ENV_KEY,
@@ -326,43 +324,23 @@ export function App({ command }: AppProps) {
     setRunState({ status: "idle" });
   }
 
-  async function selectModel(modelId: string) {
+  async function selectModel(modelId: string, provider?: OpenWikiProvider) {
+    const nextProvider = provider ?? sessionProvider;
     const clearReasoningEffort = shouldClearReasoningEffort(
-      sessionProvider,
+      nextProvider,
       modelId,
       sessionReasoningEffort,
     );
     await saveOpenWikiEnv({
       [OPENWIKI_MODEL_ID_ENV_KEY]: modelId,
+      ...(provider ? { [OPENWIKI_PROVIDER_ENV_KEY]: provider } : {}),
       ...(clearReasoningEffort
         ? { [OPENWIKI_REASONING_EFFORT_ENV_KEY]: "" }
         : {}),
     });
-    setSessionModelId(modelId);
-    if (clearReasoningEffort) {
-      setSessionReasoningEffort(null);
+    if (provider) {
+      setSessionProvider(provider);
     }
-  }
-
-  async function selectProvider(provider: OpenWikiProvider) {
-    const modelId =
-      getProviderModelOptions(provider).length > 0
-        ? getDefaultModelId(provider)
-        : null;
-    const clearReasoningEffort = shouldClearReasoningEffort(
-      provider,
-      modelId,
-      sessionReasoningEffort,
-    );
-
-    await saveOpenWikiEnv({
-      [OPENWIKI_PROVIDER_ENV_KEY]: provider,
-      ...(modelId ? { [OPENWIKI_MODEL_ID_ENV_KEY]: modelId } : {}),
-      ...(clearReasoningEffort
-        ? { [OPENWIKI_REASONING_EFFORT_ENV_KEY]: "" }
-        : {}),
-    });
-    setSessionProvider(provider);
     setSessionModelId(modelId);
     if (clearReasoningEffort) {
       setSessionReasoningEffort(null);
@@ -920,7 +898,6 @@ export function App({ command }: AppProps) {
           onClear={clearSession}
           onCommandRun={submitCommandRun}
           onModelSelect={selectModel}
-          onProviderSelect={selectProvider}
           onReasoningEffortSelect={selectReasoningEffort}
           onSubmit={submitChatMessage}
         />
@@ -967,7 +944,6 @@ export function App({ command }: AppProps) {
         onClear={clearSession}
         onCommandRun={submitCommandRun}
         onModelSelect={selectModel}
-        onProviderSelect={selectProvider}
         onReasoningEffortSelect={selectReasoningEffort}
         onSubmit={submitChatMessage}
       />

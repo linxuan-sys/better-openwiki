@@ -2,11 +2,10 @@ import React, { useEffect, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { OpenWikiCommand } from "../../agent/types.js";
 import {
-  getDefaultModelId,
   getProviderApiKeyEnvKey,
+  getProviderConfig,
   getProviderCredentialHint,
   getProviderLabel,
-  getProviderModelOptions,
   isValidModelId,
   normalizeModelId,
   normalizeProvider,
@@ -107,8 +106,10 @@ interface ChatInputProps {
     command: Extract<OpenWikiCommand, "init" | "update">,
     message: string | null,
   ) => void;
-  onModelSelect: (modelId: string) => Promise<void>;
-  onProviderSelect: (provider: OpenWikiProvider) => Promise<void>;
+  onModelSelect: (
+    modelId: string,
+    provider?: OpenWikiProvider,
+  ) => Promise<void>;
   onReasoningEffortSelect: (
     effort: ReasoningEffort | null,
   ) => Promise<ReasoningEffortSelectionResult | void>;
@@ -137,7 +138,6 @@ export function ChatInput({
   onClear,
   onCommandRun,
   onModelSelect,
-  onProviderSelect,
   onReasoningEffortSelect,
   onSubmit,
 }: ChatInputProps) {
@@ -343,7 +343,7 @@ export function ChatInput({
     }
 
     if (message.startsWith("/provider") && menuState.kind === "provider") {
-      await selectProviderMenuOption(menuState.selectedIndex);
+      selectProviderMenuOption(menuState.selectedIndex);
       return;
     }
 
@@ -375,9 +375,9 @@ export function ChatInput({
         return;
       }
 
-      if (getModelMenuOptions(currentModelId, currentProvider).length === 0) {
+      if (getModelMenuOptions().length === 0) {
         setError(null);
-        setNotice("No provider or model configured. Use /provider first.");
+        setNotice("No provider credentials stored. Use /provider first.");
         setInputValue("/model");
         return;
       }
@@ -428,7 +428,12 @@ export function ChatInput({
 
     if (option.id === "provider") {
       if (args && args.length > 0) {
-        await saveProviderSelection(args);
+        const provider = normalizeProvider(args);
+        if (provider === null) {
+          setError("Enter a valid provider id (pick one from /provider).");
+          return;
+        }
+        openApiKeyPrompt(provider);
         return;
       }
 
@@ -450,29 +455,7 @@ export function ChatInput({
         return;
       }
 
-      const apiKeyEnvKey = getProviderApiKeyEnvKey(currentProvider);
-
-      if (!apiKeyEnvKey) {
-        const hint = getProviderCredentialHint(currentProvider);
-
-        setError(
-          `${getProviderLabel(currentProvider)} does not use an API key.${
-            hint ? ` ${hint}` : ""
-          }`,
-        );
-        return;
-      }
-
-      setError(null);
-      setNotice(`Paste your ${getProviderLabel(currentProvider)} API key.`);
-      setSecretInputMode({
-        envKey: apiKeyEnvKey,
-        kind: "api-key",
-        label: `${getProviderLabel(currentProvider)} API key`,
-        provider: currentProvider,
-      });
-      setInputState({ cursorPosition: 0, value: "" });
-      setMenuState({ kind: "none" });
+      openApiKeyPrompt(currentProvider);
       return;
     }
 
@@ -522,9 +505,7 @@ export function ChatInput({
   }
 
   async function selectModelMenuOption(selectedIndex: number) {
-    const option = getModelMenuOptions(currentModelId, currentProvider)[
-      selectedIndex
-    ];
+    const option = getModelMenuOptions()[selectedIndex];
 
     if (!option) {
       setError("Select a model.");
@@ -538,7 +519,32 @@ export function ChatInput({
       return;
     }
 
-    await saveModelSelection(option.modelId);
+    setIsSaving(true);
+    setError(null);
+    setNotice(null);
+
+    try {
+      await onModelSelect(option.modelId, option.provider);
+      resetInput();
+      setNotice("Choose a reasoning effort, or type /effort <value|default>.");
+      setInputValue("/effort");
+      setMenuState({
+        kind: "effort",
+        selectedIndex: getCurrentReasoningEffortOptionIndex(
+          option.provider,
+          option.modelId,
+          currentReasoningEffort,
+        ),
+      });
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "Failed to save model selection.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   async function selectReasoningEffortMenuOption(selectedIndex: number) {
@@ -642,7 +648,7 @@ export function ChatInput({
     }
   }
 
-  async function selectProviderMenuOption(selectedIndex: number) {
+  function selectProviderMenuOption(selectedIndex: number) {
     const provider = getProviderListRows(getProviderMenuQuery(input))[
       selectedIndex
     ]?.id;
@@ -652,45 +658,31 @@ export function ChatInput({
       return;
     }
 
-    await saveProviderSelection(provider);
+    openApiKeyPrompt(provider);
   }
 
-  async function saveProviderSelection(rawProvider: string) {
-    const provider = normalizeProvider(rawProvider);
+  function openApiKeyPrompt(provider: OpenWikiProvider) {
+    const apiKeyEnvKey = getProviderApiKeyEnvKey(provider);
 
-    if (provider === null) {
-      setError("Enter a valid provider id (pick one from /provider).");
+    if (!apiKeyEnvKey) {
+      const hint = getProviderCredentialHint(provider);
+      resetInput();
+      setNotice(
+        `${getProviderLabel(provider)} needs no API key.${hint ? ` ${hint}` : ""}`,
+      );
       return;
     }
 
-    setIsSaving(true);
     setError(null);
-    setNotice(null);
-
-    try {
-      await onProviderSelect(provider);
-      resetInput();
-      const apiKeyEnvKey = getProviderApiKeyEnvKey(provider);
-      const requirement = apiKeyEnvKey
-        ? `Ensure ${apiKeyEnvKey} is set.`
-        : "No API key required.";
-      const modelNotice =
-        getProviderModelOptions(provider).length > 0
-          ? ` with model ${getDefaultModelId(provider)}`
-          : ". Set a model with /model";
-
-      setNotice(
-        `Provider switched to ${getProviderLabel(provider)}${modelNotice}. ${requirement}`,
-      );
-    } catch (saveError) {
-      setError(
-        saveError instanceof Error
-          ? saveError.message
-          : "Failed to save provider selection.",
-      );
-    } finally {
-      setIsSaving(false);
-    }
+    setNotice(`Paste your ${getProviderLabel(provider)} API key.`);
+    setSecretInputMode({
+      envKey: apiKeyEnvKey,
+      kind: "api-key",
+      label: `${getProviderLabel(provider)} API key`,
+      provider,
+    });
+    setInputState({ cursorPosition: 0, value: "" });
+    setMenuState({ kind: "none" });
   }
 
   async function saveSecretInput() {
@@ -699,7 +691,11 @@ export function ChatInput({
     }
 
     const nextValue = input.trim();
-    if (secretInputMode.kind === "api-key" && nextValue.length === 0) {
+    if (
+      (secretInputMode.kind === "api-key" ||
+        secretInputMode.kind === "base-url") &&
+      nextValue.length === 0
+    ) {
       setError(`${secretInputMode.envKey} is required.`);
       return;
     }
@@ -721,10 +717,30 @@ export function ChatInput({
         });
       }
 
-      const savedLabel = secretInputMode.label;
+      const savedMode = secretInputMode;
+      const savedProvider = savedMode.provider;
+      const baseUrlEnvKey = savedProvider
+        ? getProviderConfig(savedProvider).baseUrlEnvKey
+        : undefined;
       resetInput();
       setSecretInputMode(null);
-      setNotice(`${savedLabel} saved.`);
+      if (
+        savedMode.kind === "api-key" &&
+        savedProvider &&
+        baseUrlEnvKey &&
+        !process.env[baseUrlEnvKey]?.trim()
+      ) {
+        setNotice(`Paste the ${getProviderLabel(savedProvider)} base URL.`);
+        setSecretInputMode({
+          envKey: baseUrlEnvKey,
+          kind: "base-url",
+          label: `${getProviderLabel(savedProvider)} base URL`,
+          provider: savedProvider,
+        });
+        setInputState({ cursorPosition: 0, value: "" });
+        return;
+      }
+      setNotice(`${savedMode.label} saved.`);
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -829,7 +845,7 @@ export function SlashMenu({
   menuState: Exclude<ChatInputMenuState, { kind: "none" }>;
 }) {
   if (menuState.kind === "model") {
-    const modelOptions = getModelMenuOptions(currentModelId, currentProvider);
+    const modelOptions = getModelMenuOptions();
     const start = getListWindowStart(
       menuState.selectedIndex,
       modelOptions.length,
@@ -838,20 +854,22 @@ export function SlashMenu({
 
     return (
       <Box flexDirection="column" marginTop={1}>
-        <Text color="gray">Models for {getProviderLabel(currentProvider)}</Text>
+        <Text color="gray">Models grouped by provider</Text>
         {modelOptions
           .slice(start, start + SETUP_LIST_WINDOW_SIZE)
           .map((option, offset) => (
             <MenuRow
               description={
-                option.kind === "model" && option.modelId === currentModelId
+                option.kind === "model" &&
+                option.modelId === currentModelId &&
+                option.provider === currentProvider
                   ? "current"
                   : option.kind === "custom"
                     ? "type /model <model-id>"
-                    : ""
+                    : option.providerLabel
               }
               isSelected={start + offset === menuState.selectedIndex}
-              key={option.label}
+              key={`${option.kind}-${option.label}-${option.kind === "model" ? option.provider : ""}`}
               label={option.label}
             />
           ))}
@@ -933,11 +951,7 @@ export function SlashMenu({
             .slice(start, start + SETUP_LIST_WINDOW_SIZE)
             .map((row, offset) => (
               <MenuRow
-                description={
-                  row.id === currentProvider
-                    ? "current"
-                    : (getDefaultModelId(row.id).split("/").pop() ?? "")
-                }
+                description=""
                 isSelected={start + offset === menuState.selectedIndex}
                 key={row.id}
                 label={row.label}

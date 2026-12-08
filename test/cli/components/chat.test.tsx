@@ -192,7 +192,8 @@ describe("SlashMenu", () => {
     expect(plain(wideFrame())).not.toContain("OpenAI\n");
   });
 
-  test("renders the model menu labeled for the current provider", () => {
+  test("renders the model menu grouped by provider", () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
     const { lastFrame } = render(
       <SlashMenu
         currentModelId="opus"
@@ -203,8 +204,10 @@ describe("SlashMenu", () => {
       />,
     );
     const frame = plain(lastFrame());
+    delete process.env.ANTHROPIC_API_KEY;
 
-    expect(frame).toContain("Models for");
+    expect(frame).toContain("Models grouped by provider");
+    expect(frame).toContain("Anthropic");
   });
 
   test("renders only supported reasoning efforts for the selected model", () => {
@@ -238,7 +241,6 @@ describe("ChatInput", () => {
         onClear={() => {}}
         onCommandRun={() => {}}
         onModelSelect={noopAsync}
-        onProviderSelect={noopAsync}
         onReasoningEffortSelect={noopAsync}
         onSubmit={() => {}}
       />,
@@ -273,7 +275,6 @@ describe("ChatInput keyboard interactions", () => {
     const onClear = vi.fn();
     const onCommandRun = vi.fn();
     const onModelSelect = vi.fn(() => Promise.resolve());
-    const onProviderSelect = vi.fn(() => Promise.resolve());
     const onReasoningEffortSelect =
       overrides.onReasoningEffortSelect ?? vi.fn(() => Promise.resolve());
     const onSubmit = vi.fn();
@@ -286,7 +287,6 @@ describe("ChatInput keyboard interactions", () => {
         onClear={onClear}
         onCommandRun={onCommandRun}
         onModelSelect={onModelSelect}
-        onProviderSelect={onProviderSelect}
         onReasoningEffortSelect={onReasoningEffortSelect}
         onSubmit={onSubmit}
       />,
@@ -315,7 +315,6 @@ describe("ChatInput keyboard interactions", () => {
       onClear,
       onCommandRun,
       onModelSelect,
-      onProviderSelect,
       onReasoningEffortSelect,
       onSubmit,
     };
@@ -545,13 +544,14 @@ describe("ChatInput keyboard interactions", () => {
     unmount();
   });
 
-  test("/provider <id> saves a valid provider selection", async () => {
-    const { press, onProviderSelect, unmount } = await renderInput();
+  test("/provider <id> opens the masked key prompt without saving yet", async () => {
+    const { press, lastFrame, unmount } = await renderInput();
 
     await press("/provider openai");
     await press("\r");
 
-    expect(onProviderSelect).toHaveBeenCalledWith("openai");
+    expect(plain(lastFrame())).toContain("Paste your OpenAI API key.");
+    expect(saveOpenWikiEnv).not.toHaveBeenCalled();
     unmount();
   });
 
