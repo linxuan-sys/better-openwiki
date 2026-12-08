@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 
 import { buildCredentialEnvUpdates } from "../../../src/setup/credentials/persistence.ts";
 import type { CompleteSetupOptions } from "../../../src/setup/credentials/types.ts";
-import type { CodexTokens } from "../../../src/agent/openai-chatgpt-oauth.ts";
 
 /**
  * A `CompleteSetupOptions` with every collectible field defaulted to "not
@@ -15,13 +14,9 @@ function makeOptions(
   return {
     nextApiKey: null,
     nextBaseUrl: null,
-    nextGcpLocation: null,
-    nextGcpProject: null,
     nextLangSmithKey: null,
     nextModelId: null,
     nextProvider: "anthropic",
-    nextRegion: null,
-    nextSecretKey: null,
     runMode: "code",
     ...overrides,
   };
@@ -63,72 +58,69 @@ describe("buildCredentialEnvUpdates", () => {
     expect(openai).not.toHaveProperty("ANTHROPIC_API_KEY");
   });
 
-  test("persists Entra configuration without persisting a stale API key", () => {
+  test("persists a custom gateway's key, base url, and free-text model together", () => {
     const updates = buildCredentialEnvUpdates(
       makeOptions({
         nextProvider: "openai-compatible",
-        nextAuthMode: "entra-id",
-        nextApiKey: "stale-key",
+        nextApiKey: "gateway-key",
         nextBaseUrl: "https://gateway.example/openai/v1",
-        nextEntraScope: "api://gateway/.default",
         nextModelId: "gateway-model",
       }),
       makeEnv({ OPENWIKI_PROVIDER: "openai-compatible" }),
     );
 
-    expect(updates).toMatchObject({
-      OPENAI_COMPATIBLE_AUTH: "entra-id",
+    expect(updates).toEqual({
+      OPENAI_COMPATIBLE_API_KEY: "gateway-key",
       OPENAI_COMPATIBLE_BASE_URL: "https://gateway.example/openai/v1",
-      OPENAI_COMPATIBLE_ENTRA_SCOPE: "api://gateway/.default",
       OPENWIKI_MODEL_ID: "gateway-model",
     });
-    expect(updates).not.toHaveProperty("OPENAI_COMPATIBLE_API_KEY");
   });
 
-  test("switching back to API-key mode persists the mode and key", () => {
+  test("leaves the gateway key untouched when none was collected", () => {
     const updates = buildCredentialEnvUpdates(
       makeOptions({
         nextProvider: "openai-compatible",
-        nextAuthMode: "api-key",
-        nextApiKey: "new-key",
+        nextBaseUrl: "https://gateway.example/openai/v1",
       }),
       makeEnv({
         OPENWIKI_PROVIDER: "openai-compatible",
-        OPENAI_COMPATIBLE_AUTH: "entra-id",
+        OPENAI_COMPATIBLE_API_KEY: "already-saved",
       }),
     );
 
-    expect(updates.OPENAI_COMPATIBLE_AUTH).toBe("api-key");
-    expect(updates.OPENAI_COMPATIBLE_API_KEY).toBe("new-key");
-    expect(updates).not.toHaveProperty("OPENAI_COMPATIBLE_ENTRA_SCOPE");
+    expect(updates.OPENAI_COMPATIBLE_BASE_URL).toBe(
+      "https://gateway.example/openai/v1",
+    );
+    expect(updates).not.toHaveProperty("OPENAI_COMPATIBLE_API_KEY");
   });
 
-  test("maps bedrock secret key and region onto their provider env keys", () => {
-    const updates = buildCredentialEnvUpdates(
+  test("maps a catalog provider's key and base url onto its own env keys", () => {
+    const deepseek = buildCredentialEnvUpdates(
       makeOptions({
-        nextProvider: "bedrock",
-        nextApiKey: "AKIA-access",
-        nextSecretKey: "aws-secret",
-        nextRegion: "us-east-1",
+        nextProvider: "deepseek",
+        nextApiKey: "ds-key",
+        nextBaseUrl: "https://mirror.example/v1",
       }),
-      makeEnv({ OPENWIKI_PROVIDER: "bedrock" }),
+      makeEnv({ OPENWIKI_PROVIDER: "deepseek" }),
     );
-    expect(updates.BEDROCK_AWS_ACCESS_KEY_ID).toBe("AKIA-access");
-    expect(updates.BEDROCK_AWS_SECRET_ACCESS_KEY).toBe("aws-secret");
-    expect(updates.BEDROCK_AWS_REGION).toBe("us-east-1");
-  });
+    expect(deepseek.DEEPSEEK_API_KEY).toBe("ds-key");
+    expect(deepseek.DEEPSEEK_BASE_URL).toBe("https://mirror.example/v1");
+    expect(deepseek).not.toHaveProperty("OPENAI_API_KEY");
 
-  test("maps gcp project and location onto the vertex provider env keys", () => {
-    const updates = buildCredentialEnvUpdates(
+    // zhipuai's key and base-url env names are deliberately asymmetric.
+    const zhipuai = buildCredentialEnvUpdates(
       makeOptions({
-        nextProvider: "gemini-enterprise",
-        nextGcpProject: "my-project",
-        nextGcpLocation: "us-central1",
+        nextProvider: "zhipuai",
+        nextApiKey: "zhipu-key",
+        nextBaseUrl: "https://open.bigmodel.cn/api/paas/v4",
       }),
-      makeEnv({ OPENWIKI_PROVIDER: "gemini-enterprise" }),
+      makeEnv({ OPENWIKI_PROVIDER: "zhipuai" }),
     );
-    expect(updates.GOOGLE_CLOUD_PROJECT).toBe("my-project");
-    expect(updates.GOOGLE_CLOUD_LOCATION).toBe("us-central1");
+    expect(zhipuai.ZHIPU_API_KEY).toBe("zhipu-key");
+    expect(zhipuai.ZHIPUAI_BASE_URL).toBe(
+      "https://open.bigmodel.cn/api/paas/v4",
+    );
+    expect(zhipuai).not.toHaveProperty("DEEPSEEK_API_KEY");
   });
 
   test("writes the model id when one was collected", () => {
@@ -179,22 +171,18 @@ describe("buildCredentialEnvUpdates", () => {
     expect(updates).not.toHaveProperty("LANGCHAIN_PROJECT");
   });
 
-  test("expands oauth tokens into their env keys when present", () => {
-    const tokens: CodexTokens = {
-      access: "access-token",
-      refresh: "refresh-token",
-      expiresAtMs: 1_700_000_000_000,
-      accountId: "acct-1",
-      email: null,
-      planType: null,
-    };
+  test("writes no credential key for the keyless local provider", () => {
+    // lmstudio's credential step is null, so the wizard never collects a key
+    // for it; only the model choice reaches the update map.
     const updates = buildCredentialEnvUpdates(
-      makeOptions({ nextProvider: "openai-chatgpt", nextOAuthTokens: tokens }),
-      makeEnv({ OPENWIKI_PROVIDER: "openai-chatgpt" }),
+      makeOptions({
+        nextProvider: "lmstudio",
+        nextModelId: "openai/gpt-oss-20b",
+      }),
+      makeEnv({ OPENWIKI_PROVIDER: "lmstudio" }),
     );
-    expect(updates.OPENAI_CHATGPT_ACCESS_TOKEN).toBe("access-token");
-    expect(updates.OPENAI_CHATGPT_REFRESH_TOKEN).toBe("refresh-token");
-    expect(updates.OPENAI_CHATGPT_ACCOUNT_ID).toBe("acct-1");
+    expect(updates).toEqual({ OPENWIKI_MODEL_ID: "openai/gpt-oss-20b" });
+    expect(updates).not.toHaveProperty("LMSTUDIO_API_KEY");
   });
 
   test("omits every setting the wizard did not collect", () => {

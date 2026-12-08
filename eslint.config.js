@@ -48,4 +48,17 @@ export default tseslint.config(
       },
     },
   },
+  // ESM maintenance scripts (e.g. the models.dev catalog sync) run directly
+  // under Node, so they need Node globals with module semantics.
+  {
+    files: ["**/*.mjs"],
+    languageOptions: {
+      sourceType: "module",
+      globals: {
+        console: "readonly",
+        fetch: "readonly",
+        process: "readonly",
+      },
+    },
+  },
 );

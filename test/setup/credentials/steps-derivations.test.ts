@@ -164,10 +164,22 @@ describe("step-kind predicates", () => {
 });
 
 describe("model selection", () => {
-  test("getApiKeyFieldLabel names an access key id only for bedrock", () => {
-    expect(getApiKeyFieldLabel("bedrock")).toContain("access key ID");
-    expect(getApiKeyFieldLabel("openai")).toBe(
-      `${getProviderLabel("openai")} API key`,
+  test("getApiKeyFieldLabel names every provider's API key from its catalog label", () => {
+    for (const provider of [
+      "openai",
+      "deepseek",
+      "zhipuai",
+      "lmstudio",
+      "openrouter",
+      "openai-compatible",
+    ]) {
+      expect(getApiKeyFieldLabel(provider)).toBe(
+        `${getProviderLabel(provider)} API key`,
+      );
+    }
+    // The custom gateway's label is the wizard's only free-text entry point.
+    expect(getApiKeyFieldLabel("openai-compatible")).toBe(
+      "Custom (OpenAI-compatible) API key",
     );
   });
 
@@ -175,6 +187,12 @@ describe("model selection", () => {
     expect(getProviderArticle("gemini")).toBe("a");
     expect(getProviderArticle("anthropic")).toBe("an");
     expect(getProviderArticle("openai")).toBe("an");
+    expect(getProviderArticle("deepseek")).toBe("a");
+    expect(getProviderArticle("zhipuai")).toBe("a");
+    expect(getProviderArticle("nvidia")).toBe("a");
+    expect(getProviderArticle("lmstudio")).toBe("an");
+    expect(getProviderArticle("openai-compatible")).toBe("a");
+    expect(getProviderArticle("xai")).toBe("an");
   });
 
   test("getModelSelectionOptions lists every preset then a custom trailer", () => {
@@ -244,7 +262,7 @@ describe("model selection", () => {
       );
     }
     // An unknown provider falls back to the first selectable index.
-    expect(getProviderSelectionIndex("bogus" as never)).toBe(0);
+    expect(getProviderSelectionIndex("bogus")).toBe(0);
   });
 });
 

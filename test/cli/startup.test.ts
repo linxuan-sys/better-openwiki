@@ -7,21 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { resolveStartupCommand } from "../../src/cli/startup.ts";
 import type { CliCommand } from "../../src/cli/commands.ts";
 import {
-  AWS_ACCESS_KEY_ID_ENV_KEY,
-  AWS_DEFAULT_REGION_ENV_KEY,
-  AWS_REGION_ENV_KEY,
-  AWS_ROLE_ARN_ENV_KEY,
-  AWS_SECRET_ACCESS_KEY_ENV_KEY,
-  AWS_SESSION_TOKEN_ENV_KEY,
-  AWS_WEB_IDENTITY_TOKEN_FILE_ENV_KEY,
-  BEDROCK_AWS_ACCESS_KEY_ID_ENV_KEY,
-  BEDROCK_AWS_SECRET_ACCESS_KEY_ENV_KEY,
-  OPENAI_CHATGPT_ACCESS_TOKEN_ENV_KEY,
-  OPENAI_CHATGPT_ACCOUNT_ID_ENV_KEY,
-  OPENAI_CHATGPT_EXPIRES_AT_ENV_KEY,
-  OPENAI_CHATGPT_REFRESH_TOKEN_ENV_KEY,
   OPENAI_COMPATIBLE_API_KEY_ENV_KEY,
-  OPENAI_COMPATIBLE_AUTH_ENV_KEY,
   OPENAI_COMPATIBLE_BASE_URL_ENV_KEY,
   OPENROUTER_API_KEY_ENV_KEY,
   OPENWIKI_PROVIDER_ENV_KEY,
@@ -30,24 +16,13 @@ import { ClaimsStore } from "../../src/claims/brains/code/store.ts";
 
 const execFileAsync = promisify(execFile);
 const MANAGED_ENV_KEYS = [
-  AWS_ACCESS_KEY_ID_ENV_KEY,
-  AWS_DEFAULT_REGION_ENV_KEY,
-  AWS_REGION_ENV_KEY,
-  AWS_ROLE_ARN_ENV_KEY,
-  AWS_SECRET_ACCESS_KEY_ENV_KEY,
-  AWS_SESSION_TOKEN_ENV_KEY,
-  AWS_WEB_IDENTITY_TOKEN_FILE_ENV_KEY,
-  BEDROCK_AWS_ACCESS_KEY_ID_ENV_KEY,
-  BEDROCK_AWS_SECRET_ACCESS_KEY_ENV_KEY,
   OPENWIKI_PROVIDER_ENV_KEY,
   OPENROUTER_API_KEY_ENV_KEY,
-  OPENAI_CHATGPT_ACCESS_TOKEN_ENV_KEY,
-  OPENAI_CHATGPT_REFRESH_TOKEN_ENV_KEY,
-  OPENAI_CHATGPT_EXPIRES_AT_ENV_KEY,
-  OPENAI_CHATGPT_ACCOUNT_ID_ENV_KEY,
   OPENAI_COMPATIBLE_API_KEY_ENV_KEY,
-  OPENAI_COMPATIBLE_AUTH_ENV_KEY,
   OPENAI_COMPATIBLE_BASE_URL_ENV_KEY,
+  "OPENAI_API_KEY",
+  "DEEPSEEK_API_KEY",
+  "DEEPSEEK_BASE_URL",
 ] as const;
 const originalEnv = new Map(
   MANAGED_ENV_KEYS.map((key) => [key, process.env[key]]),
@@ -119,32 +94,14 @@ function setEnv(key: string, value: string | undefined): void {
   }
 }
 
-function storeChatGptTokens(expiresAtMs = Date.now() + 60 * 60 * 1000): void {
-  setEnv(OPENAI_CHATGPT_ACCESS_TOKEN_ENV_KEY, "access-token");
-  setEnv(OPENAI_CHATGPT_REFRESH_TOKEN_ENV_KEY, "refresh-token");
-  setEnv(OPENAI_CHATGPT_EXPIRES_AT_ENV_KEY, String(expiresAtMs));
-  setEnv(OPENAI_CHATGPT_ACCOUNT_ID_ENV_KEY, "acct_1");
-}
-
 beforeEach(() => {
   process.env[OPENWIKI_PROVIDER_ENV_KEY] = "openrouter";
   delete process.env[OPENROUTER_API_KEY_ENV_KEY];
-  delete process.env[OPENAI_CHATGPT_ACCESS_TOKEN_ENV_KEY];
-  delete process.env[OPENAI_CHATGPT_REFRESH_TOKEN_ENV_KEY];
-  delete process.env[OPENAI_CHATGPT_EXPIRES_AT_ENV_KEY];
-  delete process.env[OPENAI_CHATGPT_ACCOUNT_ID_ENV_KEY];
   delete process.env[OPENAI_COMPATIBLE_API_KEY_ENV_KEY];
-  delete process.env[OPENAI_COMPATIBLE_AUTH_ENV_KEY];
   delete process.env[OPENAI_COMPATIBLE_BASE_URL_ENV_KEY];
-  delete process.env[AWS_DEFAULT_REGION_ENV_KEY];
-  delete process.env[AWS_ACCESS_KEY_ID_ENV_KEY];
-  delete process.env[AWS_REGION_ENV_KEY];
-  delete process.env[AWS_ROLE_ARN_ENV_KEY];
-  delete process.env[AWS_SECRET_ACCESS_KEY_ENV_KEY];
-  delete process.env[AWS_SESSION_TOKEN_ENV_KEY];
-  delete process.env[AWS_WEB_IDENTITY_TOKEN_FILE_ENV_KEY];
-  delete process.env[BEDROCK_AWS_ACCESS_KEY_ID_ENV_KEY];
-  delete process.env[BEDROCK_AWS_SECRET_ACCESS_KEY_ENV_KEY];
+  delete process.env.OPENAI_API_KEY;
+  delete process.env.DEEPSEEK_API_KEY;
+  delete process.env.DEEPSEEK_BASE_URL;
 });
 
 afterEach(() => {
@@ -154,11 +111,8 @@ afterEach(() => {
 });
 
 describe("resolveStartupCommand", () => {
-  test("allows a non-interactive Entra run without an API key", async () => {
-    process.env[OPENWIKI_PROVIDER_ENV_KEY] = "openai-compatible";
-    process.env[OPENAI_COMPATIBLE_AUTH_ENV_KEY] = "entra-id";
-    process.env[OPENAI_COMPATIBLE_BASE_URL_ENV_KEY] =
-      "https://gateway.example.com/openai/v1";
+  test("allows a non-interactive keyless local preset without an API key", async () => {
+    process.env[OPENWIKI_PROVIDER_ENV_KEY] = "lmstudio";
     const command = updatePrintCommand({ userMessage: "refresh API docs" });
 
     expect(await resolveStartupCommand(command, { isStdinTTY: false })).toBe(
@@ -296,12 +250,8 @@ describe("resolveStartupCommand", () => {
     }
   });
 
-  test("rejects non-interactive ChatGPT OAuth startup with incomplete tokens", async () => {
-    process.env[OPENWIKI_PROVIDER_ENV_KEY] = "openai-chatgpt";
-    process.env[OPENAI_CHATGPT_ACCESS_TOKEN_ENV_KEY] = "access-token";
-    process.env[OPENAI_CHATGPT_EXPIRES_AT_ENV_KEY] = String(
-      Date.now() + 60 * 60 * 1000,
-    );
+  test("rejects a catalog preset whose API key is missing", async () => {
+    process.env[OPENWIKI_PROVIDER_ENV_KEY] = "deepseek";
 
     const result = await resolveStartupCommand(
       updatePrintCommand({ userMessage: "refresh API docs" }),
@@ -310,15 +260,13 @@ describe("resolveStartupCommand", () => {
 
     expect(result.kind).toBe("error");
     if (result.kind === "error") {
-      expect(result.message).toContain("ChatGPT OAuth token set");
-      expect(result.message).toContain(OPENAI_CHATGPT_REFRESH_TOKEN_ENV_KEY);
-      expect(result.message).toContain(OPENAI_CHATGPT_ACCOUNT_ID_ENV_KEY);
+      expect(result.message).toContain("DEEPSEEK_API_KEY is required");
     }
   });
 
-  test("allows non-interactive ChatGPT OAuth startup with complete tokens", async () => {
-    process.env[OPENWIKI_PROVIDER_ENV_KEY] = "openai-chatgpt";
-    storeChatGptTokens();
+  test("allows a catalog preset once its API key is present", async () => {
+    process.env[OPENWIKI_PROVIDER_ENV_KEY] = "deepseek";
+    process.env.DEEPSEEK_API_KEY = "test-key";
 
     const command = updatePrintCommand({ userMessage: "refresh API docs" });
     const result = await resolveStartupCommand(command, { isStdinTTY: false });
@@ -326,80 +274,14 @@ describe("resolveStartupCommand", () => {
     expect(result).toBe(command);
   });
 
-  test("allows non-interactive Bedrock startup with OIDC credentials", async () => {
-    process.env[OPENWIKI_PROVIDER_ENV_KEY] = "bedrock";
-    process.env[AWS_ROLE_ARN_ENV_KEY] =
-      "arn:aws:iam::123456789012:role/openwiki";
-    process.env[AWS_WEB_IDENTITY_TOKEN_FILE_ENV_KEY] =
-      "/var/run/secrets/aws/token";
-    process.env[AWS_REGION_ENV_KEY] = "us-east-1";
+  test("never asks for a key on keyless presets", async () => {
+    process.env[OPENWIKI_PROVIDER_ENV_KEY] = "lmstudio";
 
-    const command = updatePrintCommand({ userMessage: "refresh API docs" });
-    const result = await resolveStartupCommand(command, { isStdinTTY: false });
+    const result = await resolveStartupCommand(
+      updatePrintCommand({ userMessage: "refresh API docs" }),
+      { isStdinTTY: false },
+    );
 
-    expect(result).toBe(command);
-  });
-
-  test.each([
-    [
-      BEDROCK_AWS_ACCESS_KEY_ID_ENV_KEY,
-      "access",
-      BEDROCK_AWS_SECRET_ACCESS_KEY_ENV_KEY,
-    ],
-    [
-      BEDROCK_AWS_SECRET_ACCESS_KEY_ENV_KEY,
-      "secret",
-      BEDROCK_AWS_ACCESS_KEY_ID_ENV_KEY,
-    ],
-  ])(
-    "rejects partial legacy Bedrock credentials when only %s is set",
-    async (configuredKey, configuredValue, missingKey) => {
-      process.env[OPENWIKI_PROVIDER_ENV_KEY] = "bedrock";
-      process.env[configuredKey] = configuredValue;
-
-      const result = await resolveStartupCommand(
-        updatePrintCommand({ userMessage: "refresh API docs" }),
-        { isStdinTTY: false },
-      );
-
-      expect(result.kind).toBe("error");
-      if (result.kind === "error") {
-        expect(result.message).toContain(`${missingKey} is required`);
-        expect(result.message).not.toContain(configuredValue);
-      }
-    },
-  );
-
-  test.each([
-    [AWS_ACCESS_KEY_ID_ENV_KEY, "access", AWS_SECRET_ACCESS_KEY_ENV_KEY],
-    [AWS_SECRET_ACCESS_KEY_ENV_KEY, "secret", AWS_ACCESS_KEY_ID_ENV_KEY],
-  ])(
-    "rejects incomplete standard AWS credentials when only %s is set",
-    async (configuredKey, configuredValue, missingKey) => {
-      process.env[OPENWIKI_PROVIDER_ENV_KEY] = "bedrock";
-      process.env[AWS_REGION_ENV_KEY] = "us-east-1";
-      process.env[configuredKey] = configuredValue;
-
-      const result = await resolveStartupCommand(
-        updatePrintCommand({ userMessage: "refresh API docs" }),
-        { isStdinTTY: false },
-      );
-
-      expect(result.kind).toBe("error");
-      if (result.kind === "error") {
-        expect(result.message).toContain(`${missingKey} is required`);
-        expect(result.message).not.toContain(configuredValue);
-      }
-    },
-  );
-
-  test("leaves expired complete ChatGPT OAuth tokens to the agent refresh path", async () => {
-    process.env[OPENWIKI_PROVIDER_ENV_KEY] = "openai-chatgpt";
-    storeChatGptTokens(Date.now() - 60 * 1000);
-
-    const command = updatePrintCommand({ userMessage: "refresh API docs" });
-    const result = await resolveStartupCommand(command, { isStdinTTY: false });
-
-    expect(result).toBe(command);
+    expect(result.kind).not.toBe("error");
   });
 });

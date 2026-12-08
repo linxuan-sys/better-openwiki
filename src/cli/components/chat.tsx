@@ -1,20 +1,16 @@
 import React, { useEffect, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { OpenWikiCommand } from "../../agent/types.js";
-import { openWikiEnvDisplayPath } from "../../config/openwiki-home.js";
 import {
   getDefaultModelId,
   getProviderApiKeyEnvKey,
   getProviderCredentialHint,
   getProviderLabel,
   getProviderModelOptions,
-  getProviderProjectEnvKey,
   isValidModelId,
   normalizeModelId,
   normalizeProvider,
   OPENWIKI_REASONING_EFFORT_ENV_KEY,
-  providerUsesAwsSdkCredentials,
-  SELECTABLE_OPENWIKI_PROVIDERS,
   type OpenWikiProvider,
 } from "../../config/constants.js";
 import {
@@ -36,6 +32,7 @@ import {
   getCurrentReasoningEffortOptionIndex,
   getCurrentProviderOptionIndex,
   getModelMenuOptions,
+  getProviderMenuQuery,
   getReasoningEffortMenuOptions,
   isMenuDownInput,
   isMenuUpInput,
@@ -45,6 +42,11 @@ import {
   syncMenuStateForInput,
 } from "../input/menu.js";
 import { formatSecretInputSummary } from "../input/secret.js";
+import { SETUP_LIST_WINDOW_SIZE } from "../../setup/credentials/constants.js";
+import {
+  getListWindowStart,
+  getProviderListRows,
+} from "../../setup/credentials/list.js";
 import type {
   ChatInputMenuState,
   ChatInputState,
@@ -219,14 +221,26 @@ export function ChatInput({
 
     if (isMenuUpInput(inputValue, key) && menuState.kind !== "none") {
       setMenuState((state) =>
-        moveMenuSelection(state, -1, currentModelId, currentProvider),
+        moveMenuSelection(
+          state,
+          -1,
+          currentModelId,
+          currentProvider,
+          getProviderMenuQuery(input),
+        ),
       );
       return;
     }
 
     if (isMenuDownInput(inputValue, key) && menuState.kind !== "none") {
       setMenuState((state) =>
-        moveMenuSelection(state, 1, currentModelId, currentProvider),
+        moveMenuSelection(
+          state,
+          1,
+          currentModelId,
+          currentProvider,
+          getProviderMenuQuery(input),
+        ),
       );
       return;
     }
@@ -328,7 +342,7 @@ export function ChatInput({
       return;
     }
 
-    if (message === "/provider" && menuState.kind === "provider") {
+    if (message.startsWith("/provider") && menuState.kind === "provider") {
       await selectProviderMenuOption(menuState.selectedIndex);
       return;
     }
@@ -425,13 +439,6 @@ export function ChatInput({
       if (args && args.length > 0) {
         setError(
           "Use the masked prompt for API keys; do not pass keys inline.",
-        );
-        return;
-      }
-
-      if (providerUsesAwsSdkCredentials(currentProvider)) {
-        setError(
-          `${getProviderLabel(currentProvider)} uses the AWS SDK credential chain; /api-key cannot safely configure an access-key pair. ${getProviderCredentialHint(currentProvider) ?? ""} Legacy BEDROCK_AWS_ACCESS_KEY_ID and BEDROCK_AWS_SECRET_ACCESS_KEY values must be configured or removed together in the shell and ${openWikiEnvDisplayPath}.`.trim(),
         );
         return;
       }
@@ -629,7 +636,9 @@ export function ChatInput({
   }
 
   async function selectProviderMenuOption(selectedIndex: number) {
-    const provider = SELECTABLE_OPENWIKI_PROVIDERS[selectedIndex];
+    const provider = getProviderListRows(getProviderMenuQuery(input))[
+      selectedIndex
+    ]?.id;
 
     if (!provider) {
       setError("Select a provider.");
@@ -643,9 +652,7 @@ export function ChatInput({
     const provider = normalizeProvider(rawProvider);
 
     if (provider === null) {
-      setError(
-        `Enter a valid provider: ${SELECTABLE_OPENWIKI_PROVIDERS.join(", ")}.`,
-      );
+      setError("Enter a valid provider id (pick one from /provider).");
       return;
     }
 
@@ -657,12 +664,9 @@ export function ChatInput({
       await onProviderSelect(provider);
       resetInput();
       const apiKeyEnvKey = getProviderApiKeyEnvKey(provider);
-      const requirement = providerUsesAwsSdkCredentials(provider)
-        ? (getProviderCredentialHint(provider) ??
-          "Configure AWS SDK credentials.")
-        : apiKeyEnvKey
-          ? `Ensure ${apiKeyEnvKey} is set.`
-          : `Ensure ${getProviderProjectEnvKey(provider)} is set. ${getProviderCredentialHint(provider) ?? ""}`.trim();
+      const requirement = apiKeyEnvKey
+        ? `Ensure ${apiKeyEnvKey} is set.`
+        : "No API key required.";
       const modelNotice =
         getProviderModelOptions(provider).length > 0
           ? ` with model ${getDefaultModelId(provider)}`
@@ -819,24 +823,38 @@ export function SlashMenu({
 }) {
   if (menuState.kind === "model") {
     const modelOptions = getModelMenuOptions(currentModelId, currentProvider);
+    const start = getListWindowStart(
+      menuState.selectedIndex,
+      modelOptions.length,
+      SETUP_LIST_WINDOW_SIZE,
+    );
 
     return (
       <Box flexDirection="column" marginTop={1}>
         <Text color="gray">Models for {getProviderLabel(currentProvider)}</Text>
-        {modelOptions.map((option, index) => (
-          <MenuRow
-            description={
-              option.kind === "model" && option.modelId === currentModelId
-                ? "current"
-                : option.kind === "custom"
-                  ? "type /model <model-id>"
-                  : ""
-            }
-            isSelected={index === menuState.selectedIndex}
-            key={option.label}
-            label={option.label}
-          />
-        ))}
+        {modelOptions
+          .slice(start, start + SETUP_LIST_WINDOW_SIZE)
+          .map((option, offset) => (
+            <MenuRow
+              description={
+                option.kind === "model" && option.modelId === currentModelId
+                  ? "current"
+                  : option.kind === "custom"
+                    ? "type /model <model-id>"
+                    : ""
+              }
+              isSelected={start + offset === menuState.selectedIndex}
+              key={option.label}
+              label={option.label}
+            />
+          ))}
+        {modelOptions.length > SETUP_LIST_WINDOW_SIZE ? (
+          <Text color="gray">
+            Showing {start + 1}-
+            {Math.min(start + SETUP_LIST_WINDOW_SIZE, modelOptions.length)} of{" "}
+            {modelOptions.length}
+          </Text>
+        ) : null}
         {input.startsWith("/model ") ? (
           <Text color="gray">Press enter to save the custom model ID.</Text>
         ) : (
@@ -886,22 +904,49 @@ export function SlashMenu({
   }
 
   if (menuState.kind === "provider") {
+    const query = getProviderMenuQuery(input);
+    const rows = getProviderListRows(query);
+    const start = getListWindowStart(
+      menuState.selectedIndex,
+      rows.length,
+      SETUP_LIST_WINDOW_SIZE,
+    );
+
     return (
       <Box flexDirection="column" marginTop={1}>
-        <Text color="gray">Providers</Text>
-        {SELECTABLE_OPENWIKI_PROVIDERS.map((provider, index) => (
-          <MenuRow
-            description={
-              provider === currentProvider
-                ? "current"
-                : `default model ${getDefaultModelId(provider)}`
-            }
-            isSelected={index === menuState.selectedIndex}
-            key={provider}
-            label={getProviderLabel(provider)}
-          />
-        ))}
-        <Text color="gray">Use arrows, enter to select, esc to cancel.</Text>
+        <Text color="gray">
+          Providers{query ? ` — filter: ${query} (${rows.length} matches)` : ""}
+        </Text>
+        {rows.length === 0 ? (
+          <Text color="gray">
+            No matches. Press Backspace to widen the filter.
+          </Text>
+        ) : (
+          rows
+            .slice(start, start + SETUP_LIST_WINDOW_SIZE)
+            .map((row, offset) => (
+              <MenuRow
+                description={
+                  row.id === currentProvider
+                    ? "current"
+                    : `default model ${getDefaultModelId(row.id)}`
+                }
+                isSelected={start + offset === menuState.selectedIndex}
+                key={row.id}
+                label={row.label}
+              />
+            ))
+        )}
+        {rows.length > SETUP_LIST_WINDOW_SIZE ? (
+          <Text color="gray">
+            Showing {start + 1}-
+            {Math.min(start + SETUP_LIST_WINDOW_SIZE, rows.length)} of{" "}
+            {rows.length}
+          </Text>
+        ) : null}
+        <Text color="gray">
+          Type to filter, arrows to move, enter to select, esc to cancel.
+        </Text>
       </Box>
     );
   }

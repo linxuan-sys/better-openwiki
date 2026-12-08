@@ -2,44 +2,10 @@ import { mkdir, readFile, writeFile, chmod, rename } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
-  ANTHROPIC_API_KEY_ENV_KEY,
-  ANTHROPIC_BASE_URL_ENV_KEY,
-  BASETEN_API_KEY_ENV_KEY,
-  BASETEN_BASE_URL_ENV_KEY,
-  BOB_API_KEY_ENV_KEY,
-  BOB_BASE_URL_ENV_KEY,
-  BEDROCK_AWS_ACCESS_KEY_ID_ENV_KEY,
-  BEDROCK_AWS_REGION_ENV_KEY,
-  BEDROCK_AWS_SECRET_ACCESS_KEY_ENV_KEY,
-  OPENWIKI_BEDROCK_MAX_TOKENS_ENV_KEY,
-  COPILOT_API_KEY_ENV_KEY,
-  COPILOT_BASE_URL_ENV_KEY,
-  FIREWORKS_API_KEY_ENV_KEY,
-  FIREWORKS_BASE_URL_ENV_KEY,
+  DEFAULT_PROVIDER,
   getProviderBaseUrlWarnings,
-  MISTRAL_API_KEY_ENV_KEY,
-  MISTRAL_BASE_URL_ENV_KEY,
-  GEMINI_API_KEY_ENV_KEY,
-  GOOGLE_APPLICATION_CREDENTIALS_ENV_KEY,
-  GOOGLE_CLOUD_LOCATION_ENV_KEY,
-  GOOGLE_CLOUD_PROJECT_ENV_KEY,
   isValidModelId,
-  NEBIUS_API_KEY_ENV_KEY,
   normalizeProvider,
-  NVIDIA_API_KEY_ENV_KEY,
-  NVIDIA_BASE_URL_ENV_KEY,
-  OPENAI_API_KEY_ENV_KEY,
-  OPENAI_BASE_URL_ENV_KEY,
-  OPENAI_CHATGPT_ACCESS_TOKEN_ENV_KEY,
-  OPENAI_CHATGPT_ACCOUNT_ID_ENV_KEY,
-  OPENAI_CHATGPT_EMAIL_ENV_KEY,
-  OPENAI_CHATGPT_EXPIRES_AT_ENV_KEY,
-  OPENAI_CHATGPT_PLAN_ENV_KEY,
-  OPENAI_CHATGPT_REFRESH_TOKEN_ENV_KEY,
-  OPENAI_COMPATIBLE_API_KEY_ENV_KEY,
-  OPENAI_COMPATIBLE_BASE_URL_ENV_KEY,
-  OPENAI_COMPATIBLE_AUTH_ENV_KEY,
-  OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY,
   OPENAI_COMPATIBLE_REASONING_EFFORT_SUPPORTED_ENV_KEY,
   OPENAI_COMPATIBLE_STREAMING_ENV_KEY,
   OPENAI_COMPATIBLE_STREAM_MESSAGES_ENV_KEY,
@@ -53,8 +19,6 @@ import {
   OPENWIKI_NOTION_MCP_ACCESS_TOKEN_ENV_KEY,
   OPENWIKI_NOTION_MCP_CLIENT_ID_ENV_KEY,
   OPENWIKI_NOTION_MCP_REFRESH_TOKEN_ENV_KEY,
-  OPENROUTER_API_KEY_ENV_KEY,
-  OPENROUTER_BASE_URL_ENV_KEY,
   OPENWIKI_NOTION_TOKEN_ENV_KEY,
   OPENWIKI_OPENROUTER_MAX_TOKENS_ENV_KEY,
   OPENWIKI_OPENROUTER_PROVIDER_ONLY_ENV_KEY,
@@ -73,14 +37,12 @@ import {
   OPENWIKI_REASONING_EFFORT_ENV_KEY,
   OPENWIKI_PAGE_CONCURRENCY_ENV_KEY,
   OPENWIKI_PROVIDER_RETRY_ATTEMPTS_ENV_KEY,
-  OPENWIKI_STREAM_IDLE_TIMEOUT_ENV_KEY,
+  PROVIDER_CONFIGS,
   resolveConfiguredProvider,
-  resolveBedrockMaxTokens,
   resolveMaxOutputTokens,
   resolveOpenRouterMaxTokens,
   resolvePageConcurrency,
   resolveProviderRetryAttempts,
-  resolveStreamIdleTimeout,
   type OpenWikiProvider,
 } from "./constants.js";
 import { isReasoningEffort } from "./reasoning.js";
@@ -104,59 +66,45 @@ export type CredentialDiagnostic = {
 /**
  * Every environment variable OpenWiki reads or persists, in the order they are
  * written to `~/.openwiki/.env`. This is the single source of truth: the
- * credential diagnostics list and the agent's debug-dump key list are both
- * derived from it (see {@link CREDENTIAL_DIAGNOSTIC_ENV_KEYS} and
- * {@link DEBUG_ENV_KEYS}), so they cannot silently drift out of sync when a new
- * managed key is added.
+ * agent's debug-dump key list is derived from it (see {@link DEBUG_ENV_KEYS}),
+ * and the credential diagnostics panel scopes it to the active provider (see
+ * {@link getCredentialDiagnosticEnvKeys}), so they cannot silently drift out of
+ * sync when a new managed key is added.
  */
-export const MANAGED_ENV_KEYS = [
-  BASETEN_API_KEY_ENV_KEY,
-  BASETEN_BASE_URL_ENV_KEY,
-  BOB_API_KEY_ENV_KEY,
-  BOB_BASE_URL_ENV_KEY,
-  COPILOT_API_KEY_ENV_KEY,
-  COPILOT_BASE_URL_ENV_KEY,
-  FIREWORKS_API_KEY_ENV_KEY,
-  FIREWORKS_BASE_URL_ENV_KEY,
-  MISTRAL_API_KEY_ENV_KEY,
-  MISTRAL_BASE_URL_ENV_KEY,
-  NEBIUS_API_KEY_ENV_KEY,
-  NVIDIA_API_KEY_ENV_KEY,
-  NVIDIA_BASE_URL_ENV_KEY,
-  OPENAI_API_KEY_ENV_KEY,
-  OPENAI_BASE_URL_ENV_KEY,
-  OPENAI_CHATGPT_ACCESS_TOKEN_ENV_KEY,
-  OPENAI_CHATGPT_REFRESH_TOKEN_ENV_KEY,
-  OPENAI_CHATGPT_EXPIRES_AT_ENV_KEY,
-  OPENAI_CHATGPT_ACCOUNT_ID_ENV_KEY,
-  OPENAI_CHATGPT_EMAIL_ENV_KEY,
-  OPENAI_CHATGPT_PLAN_ENV_KEY,
-  OPENAI_COMPATIBLE_API_KEY_ENV_KEY,
-  OPENAI_COMPATIBLE_BASE_URL_ENV_KEY,
-  OPENAI_COMPATIBLE_AUTH_ENV_KEY,
-  OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY,
+/**
+ * The credential keys of every catalog preset, in catalog order. Several
+ * presets share one key (e.g. the CN gateways), so the list is deduplicated.
+ */
+const providerEnvKeys: readonly string[] = [
+  ...new Set(
+    Object.values(PROVIDER_CONFIGS).flatMap((config) =>
+      [config.apiKeyEnvKey, config.baseUrlEnvKey].filter(
+        (key): key is string => key !== undefined,
+      ),
+    ),
+  ),
+];
+
+/** Preset that owns a base URL override key, for endpoint diagnostics. */
+const providerByBaseUrlEnvKey = new Map<string, string>(
+  Object.entries(PROVIDER_CONFIGS).flatMap(([provider, config]) =>
+    config.baseUrlEnvKey === undefined
+      ? []
+      : [[config.baseUrlEnvKey, provider] as [string, string]],
+  ),
+);
+
+export const MANAGED_ENV_KEYS: readonly string[] = [
+  ...providerEnvKeys,
   OPENAI_COMPATIBLE_STREAMING_ENV_KEY,
   OPENAI_COMPATIBLE_STREAM_MESSAGES_ENV_KEY,
   OPENAI_COMPATIBLE_USE_RESPONSES_API_ENV_KEY,
   OPENAI_COMPATIBLE_REASONING_EFFORT_SUPPORTED_ENV_KEY,
-  ANTHROPIC_API_KEY_ENV_KEY,
-  ANTHROPIC_BASE_URL_ENV_KEY,
-  GEMINI_API_KEY_ENV_KEY,
-  GOOGLE_CLOUD_PROJECT_ENV_KEY,
-  GOOGLE_CLOUD_LOCATION_ENV_KEY,
-  GOOGLE_APPLICATION_CREDENTIALS_ENV_KEY,
-  OPENROUTER_API_KEY_ENV_KEY,
-  OPENROUTER_BASE_URL_ENV_KEY,
   OPENWIKI_OPENROUTER_MAX_TOKENS_ENV_KEY,
   OPENWIKI_OPENROUTER_PROVIDER_ONLY_ENV_KEY,
-  BEDROCK_AWS_ACCESS_KEY_ID_ENV_KEY,
-  BEDROCK_AWS_SECRET_ACCESS_KEY_ENV_KEY,
-  BEDROCK_AWS_REGION_ENV_KEY,
-  OPENWIKI_BEDROCK_MAX_TOKENS_ENV_KEY,
   OPENWIKI_PROVIDER_ENV_KEY,
   OPENWIKI_MODEL_ID_ENV_KEY,
   OPENWIKI_MAX_OUTPUT_TOKENS_ENV_KEY,
-  OPENWIKI_STREAM_IDLE_TIMEOUT_ENV_KEY,
   OPENWIKI_PROVIDER_RETRY_ATTEMPTS_ENV_KEY,
   OPENWIKI_PAGE_CONCURRENCY_ENV_KEY,
   OPENWIKI_REASONING_EFFORT_ENV_KEY,
@@ -184,28 +132,81 @@ export const MANAGED_ENV_KEYS = [
   "LANGSMITH_API_KEY",
   "LANGCHAIN_PROJECT",
   "LANGCHAIN_TRACING_V2",
-] as const;
+];
 
-// LangChain project/tracing settings are managed but are not credentials, so
-// they are excluded from the diagnostics panel.
-const NON_CREDENTIAL_ENV_KEYS = new Set<string>([
-  "LANGCHAIN_PROJECT",
-  "LANGCHAIN_TRACING_V2",
-]);
+// Connector credentials and tracing key: always shown, independent of provider.
+const CONNECTOR_ENV_KEYS: readonly string[] = [
+  OPENWIKI_NOTION_TOKEN_ENV_KEY,
+  OPENWIKI_NOTION_MCP_CLIENT_ID_ENV_KEY,
+  OPENWIKI_NOTION_MCP_ACCESS_TOKEN_ENV_KEY,
+  OPENWIKI_NOTION_MCP_REFRESH_TOKEN_ENV_KEY,
+  OPENWIKI_SLACK_BOT_TOKEN_ENV_KEY,
+  OPENWIKI_SLACK_CLIENT_ID_ENV_KEY,
+  OPENWIKI_SLACK_CLIENT_SECRET_ENV_KEY,
+  OPENWIKI_SLACK_USER_TOKEN_ENV_KEY,
+  OPENWIKI_GMAIL_ACCESS_TOKEN_ENV_KEY,
+  OPENWIKI_GMAIL_REFRESH_TOKEN_ENV_KEY,
+  OPENWIKI_GOOGLE_CLIENT_ID_ENV_KEY,
+  OPENWIKI_GOOGLE_CLIENT_SECRET_ENV_KEY,
+  OPENWIKI_GOOGLE_ACCESS_TOKEN_ENV_KEY,
+  OPENWIKI_GOOGLE_REFRESH_TOKEN_ENV_KEY,
+  OPENWIKI_X_CLIENT_ID_ENV_KEY,
+  OPENWIKI_X_CLIENT_SECRET_ENV_KEY,
+  OPENWIKI_X_ACCESS_TOKEN_ENV_KEY,
+  OPENWIKI_X_REFRESH_TOKEN_ENV_KEY,
+  OPENWIKI_TAVILY_API_KEY_ENV_KEY,
+  "OPENWIKI_HTTPS_OAUTH_REDIRECT_URI",
+  "OPENWIKI_OAUTH_CALLBACK_PORT",
+  "LANGSMITH_API_KEY",
+];
+
+const GENERAL_SETTINGS_ENV_KEYS: readonly string[] = [
+  OPENWIKI_MODEL_ID_ENV_KEY,
+  OPENWIKI_REASONING_EFFORT_ENV_KEY,
+  OPENWIKI_MAX_OUTPUT_TOKENS_ENV_KEY,
+  OPENWIKI_PROVIDER_RETRY_ATTEMPTS_ENV_KEY,
+  OPENWIKI_PAGE_CONCURRENCY_ENV_KEY,
+];
 
 /**
- * Managed keys surfaced (in display order) in the credential diagnostics panel:
- * the provider/model settings and every credential, but not the LangChain
- * project/tracing settings. Derived from {@link MANAGED_ENV_KEYS} so a new
- * credential key automatically appears in diagnostics.
+ * Keys surfaced (in display order) in the credential diagnostics panel for one
+ * provider: its own key/base-URL vars, the general settings, provider-specific
+ * switches, and the connector credentials. Scoped to the active provider so the
+ * catalog's hundreds of presets never flood the panel.
  */
-export const CREDENTIAL_DIAGNOSTIC_ENV_KEYS: readonly string[] = [
-  OPENWIKI_PROVIDER_ENV_KEY,
-  ...MANAGED_ENV_KEYS.filter(
-    (key) =>
-      key !== OPENWIKI_PROVIDER_ENV_KEY && !NON_CREDENTIAL_ENV_KEYS.has(key),
-  ),
-];
+export function getCredentialDiagnosticEnvKeys(
+  provider: OpenWikiProvider,
+): readonly string[] {
+  const config = PROVIDER_CONFIGS[provider];
+  const keys: string[] = [OPENWIKI_PROVIDER_ENV_KEY];
+
+  if (config?.apiKeyEnvKey !== undefined) {
+    keys.push(config.apiKeyEnvKey);
+  }
+  if (config?.baseUrlEnvKey !== undefined) {
+    keys.push(config.baseUrlEnvKey);
+  }
+
+  keys.push(...GENERAL_SETTINGS_ENV_KEYS);
+
+  if (provider === "openrouter") {
+    keys.push(
+      OPENWIKI_OPENROUTER_MAX_TOKENS_ENV_KEY,
+      OPENWIKI_OPENROUTER_PROVIDER_ONLY_ENV_KEY,
+    );
+  }
+  if (provider === "openai-compatible") {
+    keys.push(
+      OPENAI_COMPATIBLE_USE_RESPONSES_API_ENV_KEY,
+      OPENAI_COMPATIBLE_STREAMING_ENV_KEY,
+      OPENAI_COMPATIBLE_STREAM_MESSAGES_ENV_KEY,
+      OPENAI_COMPATIBLE_REASONING_EFFORT_SUPPORTED_ENV_KEY,
+    );
+  }
+
+  keys.push(...CONNECTOR_ENV_KEYS);
+  return keys;
+}
 
 /**
  * Keys dumped in the agent's environment debug line: every managed key plus the
@@ -245,7 +246,7 @@ function captureShellEnv(): void {
 
   const snapshot: Record<string, string> = {};
 
-  for (const key of CREDENTIAL_DIAGNOSTIC_ENV_KEYS) {
+  for (const key of MANAGED_ENV_KEYS) {
     const value = process.env[key];
 
     if (value !== undefined) {
@@ -309,13 +310,10 @@ export async function getCredentialDiagnostics(): Promise<
   CredentialDiagnostic[]
 > {
   const fileEnv = await readOpenWikiEnv();
-  const provider = resolveConfiguredProvider({
-    ...fileEnv,
-    ...process.env,
-  });
+  const provider = resolveConfiguredProvider(process.env) ?? DEFAULT_PROVIDER;
 
-  return CREDENTIAL_DIAGNOSTIC_ENV_KEYS.map((key) =>
-    createCredentialDiagnostic(key, fileEnv, provider),
+  return getCredentialDiagnosticEnvKeys(provider).map((key) =>
+    createCredentialDiagnostic(key, fileEnv),
   );
 }
 
@@ -396,7 +394,6 @@ async function saveOpenWikiEnvLocked(updates: EnvMap): Promise<void> {
 function createCredentialDiagnostic(
   key: CredentialDiagnostic["key"],
   fileEnv: EnvMap,
-  provider: OpenWikiProvider,
 ): CredentialDiagnostic {
   const processValue = process.env[key];
   const fileValue = fileEnv[key];
@@ -427,26 +424,21 @@ function createCredentialDiagnostic(
           ? getProviderWarnings(value)
           : key === OPENWIKI_MAX_OUTPUT_TOKENS_ENV_KEY
             ? getMaxOutputTokensWarnings(value)
-            : key === OPENWIKI_BEDROCK_MAX_TOKENS_ENV_KEY
-              ? getBedrockMaxTokensWarnings(value)
-              : key === OPENWIKI_OPENROUTER_MAX_TOKENS_ENV_KEY
-                ? getOpenRouterMaxTokensWarnings(value)
-                : key === OPENWIKI_STREAM_IDLE_TIMEOUT_ENV_KEY
-                  ? getStreamIdleTimeoutWarnings(value, provider)
-                  : key === OPENAI_COMPATIBLE_USE_RESPONSES_API_ENV_KEY ||
-                      key === OPENAI_COMPATIBLE_STREAMING_ENV_KEY ||
-                      key === OPENAI_COMPATIBLE_STREAM_MESSAGES_ENV_KEY ||
-                      key ===
-                        OPENAI_COMPATIBLE_REASONING_EFFORT_SUPPORTED_ENV_KEY
-                    ? getBooleanWarnings(value)
-                    : key === OPENWIKI_PROVIDER_RETRY_ATTEMPTS_ENV_KEY
-                      ? getRetryAttemptsWarnings(value)
-                      : key === OPENWIKI_PAGE_CONCURRENCY_ENV_KEY
-                        ? getPageConcurrencyWarnings(value)
-                        : key === OPENWIKI_REASONING_EFFORT_ENV_KEY
-                          ? getReasoningEffortWarnings(value)
-                          : (getBaseUrlDiagnosticWarnings(key, value) ??
-                            getCredentialWarnings(value)),
+            : key === OPENWIKI_OPENROUTER_MAX_TOKENS_ENV_KEY
+              ? getOpenRouterMaxTokensWarnings(value)
+              : key === OPENAI_COMPATIBLE_USE_RESPONSES_API_ENV_KEY ||
+                  key === OPENAI_COMPATIBLE_STREAMING_ENV_KEY ||
+                  key === OPENAI_COMPATIBLE_STREAM_MESSAGES_ENV_KEY ||
+                  key === OPENAI_COMPATIBLE_REASONING_EFFORT_SUPPORTED_ENV_KEY
+                ? getBooleanWarnings(value)
+                : key === OPENWIKI_PROVIDER_RETRY_ATTEMPTS_ENV_KEY
+                  ? getRetryAttemptsWarnings(value)
+                  : key === OPENWIKI_PAGE_CONCURRENCY_ENV_KEY
+                    ? getPageConcurrencyWarnings(value)
+                    : key === OPENWIKI_REASONING_EFFORT_ENV_KEY
+                      ? getReasoningEffortWarnings(value)
+                      : (getBaseUrlDiagnosticWarnings(key, value) ??
+                        getCredentialWarnings(value)),
   };
 }
 
@@ -473,43 +465,11 @@ function getBaseUrlDiagnosticWarnings(
   key: string,
   value: string,
 ): string[] | undefined {
-  if (key === ANTHROPIC_BASE_URL_ENV_KEY) {
-    return getProviderBaseUrlWarnings("anthropic", value);
-  }
+  const provider = providerByBaseUrlEnvKey.get(key);
 
-  if (key === BASETEN_BASE_URL_ENV_KEY) {
-    return getProviderBaseUrlWarnings("baseten", value);
-  }
-
-  if (key === BOB_BASE_URL_ENV_KEY) {
-    return getProviderBaseUrlWarnings("bob", value);
-  }
-
-  if (key === FIREWORKS_BASE_URL_ENV_KEY) {
-    return getProviderBaseUrlWarnings("fireworks", value);
-  }
-
-  if (key === NVIDIA_BASE_URL_ENV_KEY) {
-    return getProviderBaseUrlWarnings("nvidia", value);
-  }
-
-  if (key === MISTRAL_BASE_URL_ENV_KEY) {
-    return getProviderBaseUrlWarnings("mistral", value);
-  }
-
-  if (key === OPENAI_BASE_URL_ENV_KEY) {
-    return getProviderBaseUrlWarnings("openai", value);
-  }
-
-  if (key === OPENAI_COMPATIBLE_BASE_URL_ENV_KEY) {
-    return getProviderBaseUrlWarnings("openai-compatible", value);
-  }
-
-  if (key === OPENROUTER_BASE_URL_ENV_KEY) {
-    return getProviderBaseUrlWarnings("openrouter", value);
-  }
-
-  return undefined;
+  return provider === undefined
+    ? undefined
+    : getProviderBaseUrlWarnings(provider, value);
 }
 
 function isNonSecretDiagnosticKey(key: string): boolean {
@@ -517,8 +477,6 @@ function isNonSecretDiagnosticKey(key: string): boolean {
     key === OPENWIKI_MODEL_ID_ENV_KEY ||
     key === OPENWIKI_PROVIDER_ENV_KEY ||
     key === OPENWIKI_MAX_OUTPUT_TOKENS_ENV_KEY ||
-    key === OPENWIKI_BEDROCK_MAX_TOKENS_ENV_KEY ||
-    key === OPENWIKI_STREAM_IDLE_TIMEOUT_ENV_KEY ||
     key === OPENWIKI_PROVIDER_RETRY_ATTEMPTS_ENV_KEY ||
     key === OPENWIKI_PAGE_CONCURRENCY_ENV_KEY ||
     key === OPENWIKI_REASONING_EFFORT_ENV_KEY ||
@@ -528,22 +486,7 @@ function isNonSecretDiagnosticKey(key: string): boolean {
     key === OPENAI_COMPATIBLE_STREAMING_ENV_KEY ||
     key === OPENAI_COMPATIBLE_STREAM_MESSAGES_ENV_KEY ||
     key === OPENAI_COMPATIBLE_REASONING_EFFORT_SUPPORTED_ENV_KEY ||
-    key === OPENAI_COMPATIBLE_AUTH_ENV_KEY ||
-    key === OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY ||
-    key === ANTHROPIC_BASE_URL_ENV_KEY ||
-    key === BASETEN_BASE_URL_ENV_KEY ||
-    key === BOB_BASE_URL_ENV_KEY ||
-    key === COPILOT_BASE_URL_ENV_KEY ||
-    key === FIREWORKS_BASE_URL_ENV_KEY ||
-    key === MISTRAL_BASE_URL_ENV_KEY ||
-    key === NVIDIA_BASE_URL_ENV_KEY ||
-    key === OPENAI_BASE_URL_ENV_KEY ||
-    key === OPENAI_COMPATIBLE_BASE_URL_ENV_KEY ||
-    key === OPENROUTER_BASE_URL_ENV_KEY ||
-    key === BEDROCK_AWS_REGION_ENV_KEY ||
-    key === GOOGLE_CLOUD_PROJECT_ENV_KEY ||
-    key === GOOGLE_CLOUD_LOCATION_ENV_KEY ||
-    key === GOOGLE_APPLICATION_CREDENTIALS_ENV_KEY
+    providerByBaseUrlEnvKey.has(key)
   );
 }
 
@@ -627,18 +570,6 @@ function getMaxOutputTokensWarnings(value: string): string[] {
   }
 }
 
-function getBedrockMaxTokensWarnings(value: string): string[] {
-  try {
-    resolveBedrockMaxTokens({
-      [OPENWIKI_BEDROCK_MAX_TOKENS_ENV_KEY]: value,
-    });
-
-    return [];
-  } catch {
-    return ["invalid output token limit"];
-  }
-}
-
 function getOpenRouterMaxTokensWarnings(value: string): string[] {
   try {
     resolveOpenRouterMaxTokens({
@@ -648,27 +579,6 @@ function getOpenRouterMaxTokensWarnings(value: string): string[] {
     return [];
   } catch {
     return ["invalid max output tokens"];
-  }
-}
-
-function getStreamIdleTimeoutWarnings(
-  value: string,
-  provider: OpenWikiProvider,
-): string[] {
-  if (provider !== "bedrock") {
-    return [];
-  }
-
-  try {
-    const streamIdleTimeout = resolveStreamIdleTimeout({
-      [OPENWIKI_STREAM_IDLE_TIMEOUT_ENV_KEY]: value,
-    });
-
-    return streamIdleTimeout === 0
-      ? ["stream watchdog disabled; stalled streams may hang indefinitely"]
-      : [];
-  } catch {
-    return ["invalid stream idle timeout"];
   }
 }
 

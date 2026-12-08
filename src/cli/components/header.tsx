@@ -1,6 +1,5 @@
 import React from "react";
 import { Box, Text } from "ink";
-import { formatChatGptAccountFromEnv } from "../../agent/openai-chatgpt-oauth.js";
 import {
   getDefaultModelId,
   getProviderLabel,
@@ -80,10 +79,6 @@ export function Header({
     : null;
   const configuredProvider = resolveConfiguredProvider();
   const displayProvider = getProviderLabel(configuredProvider);
-  const chatGptAccount =
-    configuredProvider === "openai-chatgpt"
-      ? formatChatGptAccountFromEnv()
-      : null;
   const displayDirectory = sanitizeHeaderValue(
     formatCwd(process.cwd()),
     Math.max(8, terminalColumns - 17),
@@ -102,12 +97,6 @@ export function Header({
           <Text color="gray">v{OPENWIKI_VERSION}</Text>{" "}
           <Text color="gray">provider: </Text>
           <Text color="white">{displayProvider}</Text>{" "}
-          {chatGptAccount ? (
-            <>
-              <Text color="gray">account: </Text>
-              <Text color="white">{chatGptAccount}</Text>{" "}
-            </>
-          ) : null}
           <Text color="gray">model: </Text>
           <Text color="white">{displayModelId}</Text>
           {displayReasoningEffort ? (
@@ -159,12 +148,6 @@ export function Header({
           <Text color="gray">provider: </Text>
           <Text color="white">{displayProvider}</Text>
         </Text>
-        {chatGptAccount ? (
-          <Text>
-            <Text color="gray">account: </Text>
-            <Text color="white">{chatGptAccount}</Text>
-          </Text>
-        ) : null}
         <Text>
           <Text color="gray">model: </Text>
           <Text color="white">{displayModelId}</Text>

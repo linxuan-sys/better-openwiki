@@ -1,7 +1,5 @@
-import type { CodexTokens } from "../../agent/openai-chatgpt-oauth.js";
 import type { OpenWikiRunMode } from "../../cli/commands.js";
 import type { OpenWikiProvider } from "../../config/constants.js";
-import type { OpenAICompatibleAuthMode } from "../../config/constants.js";
 import type { ReasoningEffort } from "../../config/reasoning.js";
 import type { AuthProviderId } from "../../auth/types.js";
 import type { ConnectorId } from "../../connectors/types.js";
@@ -16,13 +14,9 @@ export type InitSetupResult = {
   runIngestionNow: boolean;
   savedApiKey: boolean;
   savedBaseUrl: boolean;
-  savedGcpLocation: boolean;
-  savedGcpProject: boolean;
   savedLangSmithKey: boolean;
   savedModelId: boolean;
   savedProvider: boolean;
-  savedRegion: boolean;
-  savedSecretKey: boolean;
   shouldContinueToRun: boolean;
 };
 
@@ -42,23 +36,15 @@ export type InitSetupProps = {
 
 export type PromptStep =
   | "api-key"
-  | "auth-mode"
   | "base-url"
   | "code-repo-confirm"
   | "code-repo-path"
-  | "external-cli-auth"
-  | "entra-scope"
   | "final"
-  | "gcp-location"
-  | "gcp-project"
   | "langsmith"
   | "model"
-  | "oauth-login"
   | "provider"
   | "reasoning-effort"
-  | "region"
   | "run-mode"
-  | "secret-key"
   | "source-auth"
   | "global-cron-custom"
   | "global-cron-mode"
@@ -157,25 +143,10 @@ export type SetupStepState = "current" | "done" | "optional" | "pending";
  */
 export interface CompleteSetupOptions {
   nextApiKey: string | null;
-  nextAuthMode?: OpenAICompatibleAuthMode | null;
   nextBaseUrl: string | null;
-  nextEntraScope?: string | null;
-  nextGcpLocation: string | null;
-  nextGcpProject: string | null;
   nextLangSmithKey: string | null;
   nextModelId: string | null;
   nextReasoningEffort?: ReasoningEffortSelection | null;
-
-  /**
-   * OAuth tokens to persist for providers that authenticate by browser login.
-   *
-   * @default the wizard's current `oauthTokens` state (resolved by the caller
-   * when this field is omitted; an explicit null means "no tokens")
-   */
-  nextOAuthTokens?: CodexTokens | null;
-
   nextProvider: OpenWikiProvider;
-  nextRegion: string | null;
-  nextSecretKey: string | null;
   runMode: OpenWikiRunMode;
 }

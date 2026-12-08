@@ -109,6 +109,13 @@ function seedProviderAndKey(): void {
 /** The LangSmith prompt's distinctive body text (never shown on other steps). */
 const LANGSMITH_PROMPT = "for tracing";
 
+/**
+ * The reasoning-effort menu sits between the model choice and the LangSmith gate
+ * for any preset whose catalog entry declares reasoning efforts, which includes
+ * Anthropic's default model.
+ */
+const REASONING_EFFORT_PROMPT = "Choose the reasoning effort for this model.";
+
 describe("InitSetup model step -> LangSmith routing (live state machine)", () => {
   test("skips LangSmith after the model when a tracing decision was recorded", async () => {
     seedProviderAndKey();
@@ -134,13 +141,19 @@ describe("InitSetup model step -> LangSmith routing (live state machine)", () =>
     expect(modelFrame).toContain("Choose an");
     expect(modelFrame).not.toContain(LANGSMITH_PROMPT);
 
-    // Enter selects the highlighted (default) model and advances.
+    // Enter selects the highlighted (default) model and advances to the effort
+    // menu, which must not be the LangSmith prompt.
     stdin.write("\r");
-    // The model step must not route to LangSmith: wait for it to leave the model
-    // prompt, then confirm the LangSmith prompt was skipped.
-    const nextFrame = await waitForFrame(
-      lastFrame,
-      (frame) => !frame.includes("Choose an"),
+    const effortFrame = await waitForFrame(lastFrame, (frame) =>
+      frame.includes(REASONING_EFFORT_PROMPT),
+    );
+    expect(effortFrame).not.toContain(LANGSMITH_PROMPT);
+
+    // Enter keeps the provider default. A recorded tracing decision means the
+    // LangSmith gate is already answered, so the walk lands on repo confirmation.
+    stdin.write("\r");
+    const nextFrame = await waitForFrame(lastFrame, (frame) =>
+      frame.includes("Use this repository?"),
     );
     expect(nextFrame).not.toContain(LANGSMITH_PROMPT);
     expect(onError).not.toHaveBeenCalled();
@@ -169,6 +182,12 @@ describe("InitSetup model step -> LangSmith routing (live state machine)", () =>
       frame.includes("Choose an"),
     );
     expect(modelFrame).toContain("Choose an");
+
+    stdin.write("\r");
+    const effortFrame = await waitForFrame(lastFrame, (frame) =>
+      frame.includes(REASONING_EFFORT_PROMPT),
+    );
+    expect(effortFrame).not.toContain(LANGSMITH_PROMPT);
 
     stdin.write("\r");
     const nextFrame = await waitForFrame(lastFrame, (frame) =>

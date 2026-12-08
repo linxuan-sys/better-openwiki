@@ -1,10 +1,10 @@
 import type { Key } from "ink";
 import {
   getProviderModelOptions,
-  SELECTABLE_OPENWIKI_PROVIDERS,
   type OpenWikiProvider,
 } from "../../config/constants.js";
 import { getReasoningCapability } from "../../config/reasoning.js";
+import { getProviderListRows } from "../../setup/credentials/list.js";
 import type {
   ChatInputMenuState,
   ModelMenuOption,
@@ -82,16 +82,17 @@ export function syncMenuStateForInput(
   currentReasoningEffort: string | null = null,
 ): ChatInputMenuState {
   if (input.startsWith("/provider")) {
+    const query = getProviderMenuQuery(input);
     const selectedIndex =
       currentState.kind === "provider"
         ? currentState.selectedIndex
-        : getCurrentProviderOptionIndex(currentProvider);
+        : getCurrentProviderOptionIndex(currentProvider, query);
 
     return {
       kind: "provider",
       selectedIndex: clampMenuIndex(
         selectedIndex,
-        SELECTABLE_OPENWIKI_PROVIDERS.length,
+        getProviderListRows(query).length,
       ),
     };
   }
@@ -159,6 +160,7 @@ export function moveMenuSelection(
   offset: number,
   currentModelId: string,
   currentProvider: OpenWikiProvider,
+  providerQuery = "",
 ): ChatInputMenuState {
   if (menuState.kind === "none") {
     return menuState;
@@ -170,7 +172,7 @@ export function moveMenuSelection(
       : menuState.kind === "effort"
         ? getReasoningEffortMenuOptions(currentProvider, currentModelId).length
         : menuState.kind === "provider"
-          ? SELECTABLE_OPENWIKI_PROVIDERS.length
+          ? getProviderListRows(providerQuery).length
           : slashCommandOptions.length;
 
   return {
@@ -215,12 +217,18 @@ export function getCurrentModelOptionIndex(
  */
 export function getCurrentProviderOptionIndex(
   currentProvider: OpenWikiProvider,
+  query = "",
 ): number {
-  const matchingIndex = SELECTABLE_OPENWIKI_PROVIDERS.findIndex(
-    (provider) => provider === currentProvider,
+  const matchingIndex = getProviderListRows(query).findIndex(
+    (row) => row.id === currentProvider,
   );
 
   return matchingIndex === -1 ? 0 : matchingIndex;
+}
+
+/** The typed filter after `/provider `, or "" when the menu was just opened. */
+export function getProviderMenuQuery(input: string): string {
+  return input.startsWith("/provider ") ? input.slice("/provider ".length) : "";
 }
 
 /**

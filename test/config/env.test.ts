@@ -106,7 +106,7 @@ describe("formatEnv", () => {
       NEBIUS_API_KEY: "n",
       OPENWIKI_PROVIDER_RETRY_ATTEMPTS: "3",
       OPENWIKI_PROVIDER: "anthropic",
-      GOOGLE_CLOUD_PROJECT: "proj",
+      OPENAI_API_KEY: "o",
       ANTHROPIC_API_KEY: "k",
     });
     const keys = formatted
@@ -114,13 +114,13 @@ describe("formatEnv", () => {
       .split("\n")
       .map((line) => line.slice(0, line.indexOf("=")));
 
-    // Managed keys keep their MANAGED_ENV_KEYS relative order (ANTHROPIC before
-    // GOOGLE_CLOUD_PROJECT before PROVIDER), and the two unknown keys follow,
-    // sorted.
+    // Managed keys keep their MANAGED_ENV_KEYS relative order (catalog order:
+    // OPENAI before ANTHROPIC before NEBIUS, then the OpenWiki settings), and
+    // the two unknown keys follow, sorted.
     expect(keys).toEqual([
-      "NEBIUS_API_KEY",
+      "OPENAI_API_KEY",
       "ANTHROPIC_API_KEY",
-      "GOOGLE_CLOUD_PROJECT",
+      "NEBIUS_API_KEY",
       "OPENWIKI_PROVIDER",
       "OPENWIKI_PROVIDER_RETRY_ATTEMPTS",
       "AAA_CUSTOM",
@@ -130,34 +130,38 @@ describe("formatEnv", () => {
 });
 
 describe("MANAGED_ENV_KEYS", () => {
-  test("manages OpenAI-compatible auth mode and scope in provider order", () => {
+  test("manages the custom gateway keys before the compatible opt-ins", () => {
     const baseUrlIndex = MANAGED_ENV_KEYS.indexOf("OPENAI_COMPATIBLE_BASE_URL");
-    expect(MANAGED_ENV_KEYS.slice(baseUrlIndex + 1, baseUrlIndex + 3)).toEqual([
-      "OPENAI_COMPATIBLE_AUTH",
-      "OPENAI_COMPATIBLE_ENTRA_SCOPE",
-    ]);
+    expect(baseUrlIndex).toBeGreaterThan(-1);
+    expect(MANAGED_ENV_KEYS).toContain("OPENAI_COMPATIBLE_API_KEY");
+    expect(
+      MANAGED_ENV_KEYS.indexOf("OPENWIKI_OPENAI_COMPATIBLE_STREAMING"),
+    ).toBeGreaterThan(baseUrlIndex);
   });
 
   test("manages the model output token limit", () => {
     expect(MANAGED_ENV_KEYS).toContain("OPENWIKI_MAX_OUTPUT_TOKENS");
   });
 
-  test("manages the Bedrock-specific output token limit", () => {
-    expect(MANAGED_ENV_KEYS).toContain("OPENWIKI_BEDROCK_MAX_TOKENS");
-  });
-
-  test("manages the Bedrock stream idle timeout", () => {
-    expect(MANAGED_ENV_KEYS).toContain("OPENWIKI_STREAM_IDLE_TIMEOUT");
+  test("no longer manages removed native-auth provider keys", () => {
+    for (const key of [
+      "OPENWIKI_BEDROCK_MAX_TOKENS",
+      "OPENWIKI_STREAM_IDLE_TIMEOUT",
+      "GOOGLE_CLOUD_PROJECT",
+      "GOOGLE_CLOUD_LOCATION",
+      "GOOGLE_APPLICATION_CREDENTIALS",
+      "OPENAI_COMPATIBLE_AUTH",
+      "OPENAI_COMPATIBLE_ENTRA_SCOPE",
+      "BOB_BASE_URL",
+      "COPILOT_API_KEY",
+      "OPENAI_CHATGPT_ACCESS_TOKEN",
+    ]) {
+      expect(MANAGED_ENV_KEYS).not.toContain(key);
+    }
   });
 
   test("manages the repository page worker concurrency", () => {
     expect(MANAGED_ENV_KEYS).toContain("OPENWIKI_PAGE_CONCURRENCY");
-  });
-
-  test("manages the Google Cloud settings for the gemini-enterprise provider", () => {
-    expect(MANAGED_ENV_KEYS).toContain("GOOGLE_CLOUD_PROJECT");
-    expect(MANAGED_ENV_KEYS).toContain("GOOGLE_CLOUD_LOCATION");
-    expect(MANAGED_ENV_KEYS).toContain("GOOGLE_APPLICATION_CREDENTIALS");
   });
 
   test("manages the GEMINI_API_KEY for the gemini (AI Studio) provider", () => {
@@ -166,10 +170,11 @@ describe("MANAGED_ENV_KEYS", () => {
 
   test("manages hosted OpenAI-compatible provider base URLs", () => {
     expect(MANAGED_ENV_KEYS).toContain("BASETEN_BASE_URL");
-    expect(MANAGED_ENV_KEYS).toContain("BOB_BASE_URL");
     expect(MANAGED_ENV_KEYS).toContain("FIREWORKS_BASE_URL");
     expect(MANAGED_ENV_KEYS).toContain("NVIDIA_BASE_URL");
     expect(MANAGED_ENV_KEYS).toContain("MISTRAL_BASE_URL");
+    expect(MANAGED_ENV_KEYS).toContain("DEEPSEEK_BASE_URL");
+    expect(MANAGED_ENV_KEYS).toContain("ZHIPUAI_BASE_URL");
   });
 
   test("manages the OpenRouter base URL", () => {

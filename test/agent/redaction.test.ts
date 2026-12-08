@@ -6,10 +6,7 @@ import {
   isSecretLikeKey,
   sanitizeDiagnosticText,
 } from "../../src/platform/diagnostics.ts";
-import {
-  formatEnvironmentDebugValue,
-  sanitizeOpenRouterResponseBody,
-} from "../../src/agent/index.ts";
+import { formatEnvironmentDebugValue } from "../../src/agent/index.ts";
 
 describe("isSecretLikeKey", () => {
   // The shared predicate must be the union of every term the three former
@@ -40,30 +37,11 @@ describe("isSecretLikeKey", () => {
   );
 });
 
-describe("sanitizeOpenRouterResponseBody", () => {
-  test("redacts values for the unified secret key set", () => {
-    const body = JSON.stringify({
-      access_token: "should-be-hidden",
-      user_id: "u-123",
-      cookie: "session=abc",
-      model: "gpt-5.5",
-    });
-    const sanitized = sanitizeOpenRouterResponseBody(body);
-
-    expect(sanitized).not.toContain("should-be-hidden");
-    expect(sanitized).not.toContain("u-123");
-    expect(sanitized).not.toContain("session=abc");
-    expect(sanitized).toContain("[REDACTED]");
-    // Non-secret fields are preserved.
-    expect(sanitized).toContain("gpt-5.5");
-  });
-});
-
 describe("sanitizeDiagnosticText", () => {
   const originalNebiusKey = process.env.NEBIUS_API_KEY;
   const originalOpenAiKey = process.env.OPENAI_API_KEY;
   const originalOpenAiCompatibleKey = process.env.OPENAI_COMPATIBLE_API_KEY;
-  const originalCopilotKey = process.env.COPILOT_API_KEY;
+  const originalCopilotKey = process.env.COPILOT_GITHUB_TOKEN;
   const originalNvidiaKey = process.env.NVIDIA_API_KEY;
   const originalMistralKey = process.env.MISTRAL_API_KEY;
 
@@ -71,7 +49,7 @@ describe("sanitizeDiagnosticText", () => {
     delete process.env.NEBIUS_API_KEY;
     delete process.env.OPENAI_API_KEY;
     delete process.env.OPENAI_COMPATIBLE_API_KEY;
-    delete process.env.COPILOT_API_KEY;
+    delete process.env.COPILOT_GITHUB_TOKEN;
     delete process.env.NVIDIA_API_KEY;
     delete process.env.MISTRAL_API_KEY;
   });
@@ -95,9 +73,9 @@ describe("sanitizeDiagnosticText", () => {
     }
 
     if (originalCopilotKey === undefined) {
-      delete process.env.COPILOT_API_KEY;
+      delete process.env.COPILOT_GITHUB_TOKEN;
     } else {
-      process.env.COPILOT_API_KEY = originalCopilotKey;
+      process.env.COPILOT_GITHUB_TOKEN = originalCopilotKey;
     }
 
     if (originalNvidiaKey === undefined) {
@@ -124,15 +102,15 @@ describe("sanitizeDiagnosticText", () => {
     expect(result).toContain("[REDACTED:OPENAI_API_KEY]");
   });
 
-  test("redacts the exact value of COPILOT_API_KEY when set", () => {
-    process.env.COPILOT_API_KEY = "ghu_secret-value-67890";
+  test("redacts the exact value of COPILOT_GITHUB_TOKEN when set", () => {
+    process.env.COPILOT_GITHUB_TOKEN = "ghu_secret-value-67890";
 
     const result = sanitizeDiagnosticText(
       "request failed with key ghu_secret-value-67890 attached",
     );
 
     expect(result).not.toContain("ghu_secret-value-67890");
-    expect(result).toContain("[REDACTED:COPILOT_API_KEY]");
+    expect(result).toContain("[REDACTED:COPILOT_GITHUB_TOKEN]");
   });
 
   test("redacts the Nebius API key when set in the environment", () => {
@@ -224,9 +202,9 @@ describe("sanitizeDiagnosticText", () => {
     expect(result).toContain("[REDACTED:OPENAI_COMPATIBLE_API_KEY]");
   });
 
-  test("redacts the exact value of BEDROCK_AWS_SECRET_ACCESS_KEY set in the environment", () => {
-    const originalSecretKey = process.env.BEDROCK_AWS_SECRET_ACCESS_KEY;
-    process.env.BEDROCK_AWS_SECRET_ACCESS_KEY = "aws-secret-key-abcdef123456";
+  test("redacts the exact value of a catalog credential that is not named *_API_KEY", () => {
+    const originalSecretKey = process.env.HF_TOKEN;
+    process.env.HF_TOKEN = "aws-secret-key-abcdef123456";
 
     try {
       const result = sanitizeDiagnosticText(
@@ -234,22 +212,22 @@ describe("sanitizeDiagnosticText", () => {
       );
 
       expect(result).not.toContain("aws-secret-key-abcdef123456");
-      expect(result).toContain("[REDACTED:BEDROCK_AWS_SECRET_ACCESS_KEY]");
+      expect(result).toContain("[REDACTED:HF_TOKEN]");
     } finally {
       if (originalSecretKey === undefined) {
-        delete process.env.BEDROCK_AWS_SECRET_ACCESS_KEY;
+        delete process.env.HF_TOKEN;
       } else {
-        process.env.BEDROCK_AWS_SECRET_ACCESS_KEY = originalSecretKey;
+        process.env.HF_TOKEN = originalSecretKey;
       }
     }
   });
 
   test.each([
-    ["AWS_ACCESS_KEY_ID", "standard-access-id-123"],
-    ["AWS_SECRET_ACCESS_KEY", "standard-aws-secret-abcdef123456"],
-    ["AWS_SESSION_TOKEN", "standard-aws-session-token-abcdef123456"],
-    ["BEDROCK_AWS_SESSION_TOKEN", "bedrock-session-token-abcdef123456"],
-    ["AWS_WEB_IDENTITY_TOKEN_FILE", "/var/run/secrets/aws/identity-token"],
+    ["DEEPSEEK_API_KEY", "deepseek-secret-value-12345"],
+    ["ZHIPU_API_KEY", "zhipu-secret-value-12345"],
+    ["LMSTUDIO_API_KEY", "lmstudio-secret-value-12345"],
+    ["OPENROUTER_API_KEY", "openrouter-secret-value-12345"],
+    ["DATABRICKS_TOKEN", "databricks-secret-value-12345"],
   ])("redacts the exact value of %s", (envKey, secretValue) => {
     const originalValue = process.env[envKey];
     process.env[envKey] = secretValue;
@@ -272,16 +250,17 @@ describe("sanitizeDiagnosticText", () => {
 });
 
 describe("formatEnvironmentDebugValue", () => {
-  test("previews the non-secret stream idle timeout", () => {
+  test("previews the non-secret OpenRouter max-tokens setting", () => {
     expect(
-      formatEnvironmentDebugValue("OPENWIKI_STREAM_IDLE_TIMEOUT", "300000"),
-    ).toBe('set(value="300000")');
+      formatEnvironmentDebugValue("OPENWIKI_OPENROUTER_MAX_TOKENS", "8192"),
+    ).toBe('set(value="8192")');
   });
 
   test.each([
-    ["BEDROCK_AWS_ACCESS_KEY_ID", "bedrock-access-id-123"],
-    ["BEDROCK_AWS_SECRET_ACCESS_KEY", "bedrock-secret-abcdef123456"],
-    ["BEDROCK_AWS_SESSION_TOKEN", "bedrock-session-abcdef123456"],
+    ["DEEPSEEK_API_KEY", "deepseek-secret-abcdef123456"],
+    ["ZHIPU_API_KEY", "zhipu-secret-abcdef123456"],
+    ["LMSTUDIO_API_KEY", "lmstudio-secret-abcdef123456"],
+    ["OPENROUTER_API_KEY", "openrouter-secret-abcdef123456"],
   ])("does not preview %s", (envKey, secretValue) => {
     const result = formatEnvironmentDebugValue(envKey, secretValue);
 
@@ -371,33 +350,5 @@ describe("isAuthError", () => {
     expect(isAuthError(new Error("model overloaded"), "model overloaded")).toBe(
       false,
     );
-  });
-});
-
-describe("sanitizeOpenRouterResponseBody", () => {
-  test("redacts secret-bearing JSON values while keeping the key name", () => {
-    const body = JSON.stringify({ api_key: "secret123", model: "glm-5.2" });
-    const result = sanitizeOpenRouterResponseBody(body);
-
-    expect(result).not.toContain("secret123");
-    expect(result).toContain('"api_key":"[REDACTED]"');
-    expect(result).toContain("glm-5.2");
-  });
-
-  test("redacts authorization and token fields", () => {
-    const body = JSON.stringify({
-      authorization: "Bearer abc",
-      token: "tok_123",
-    });
-    const result = sanitizeOpenRouterResponseBody(body);
-
-    expect(result).not.toContain("Bearer abc");
-    expect(result).not.toContain("tok_123");
-  });
-
-  test("leaves a body with no secret-shaped keys untouched", () => {
-    const body = JSON.stringify({ error: "rate limited", status: 429 });
-
-    expect(sanitizeOpenRouterResponseBody(body)).toBe(body);
   });
 });

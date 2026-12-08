@@ -6,10 +6,6 @@ import {
   getMissingProviderEnvKey,
   getProviderApiKeyEnvKey,
   getProviderBaseUrlEnvKey,
-  getProviderLocationEnvKey,
-  getProviderProjectEnvKey,
-  getProviderRegionEnvKey,
-  getProviderSecretKeyEnvKey,
   getProviderLabel,
   getDefaultModelId,
   getProviderModelOptions,
@@ -17,31 +13,15 @@ import {
   isValidModelId,
   providerRequiresApiKey,
   providerRequiresBaseUrl,
-  providerHasFixedModel,
-  providerRequiresRegion,
-  providerRequiresSecretKey,
-  providerUsesAwsSdkCredentials,
-  providerUsesExternalCliAuth,
-  providerUsesOAuth,
   resolveConfiguredProvider,
-  resolveProviderRegion,
   normalizeProvider,
-  OPENAI_COMPATIBLE_API_KEY_ENV_KEY,
-  OPENAI_COMPATIBLE_AUTH_ENV_KEY,
-  OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY,
   OPENWIKI_MODEL_ID_ENV_KEY,
   OPENWIKI_PROVIDER_ENV_KEY,
   OPENWIKI_REASONING_EFFORT_ENV_KEY,
   SELECTABLE_OPENWIKI_PROVIDERS,
-  resolveOpenAICompatibleAuthMode,
-  type OpenAICompatibleAuthMode,
   type OpenWikiProvider,
 } from "../../config/constants.js";
 import { getReasoningCapability } from "../../config/reasoning.js";
-import {
-  readCodexTokensFromEnv,
-  isChatGptTokenExpired,
-} from "../../agent/openai-chatgpt-oauth.js";
 import {
   createEmptyOnboardingConfig,
   isOnboardingComplete,
@@ -79,11 +59,8 @@ export function needsCredentialSetup(
 
   const needsCredentials =
     !hasValidConfiguredProvider() ||
-    needsAwsCredentialRepair(provider) ||
     needsCredentialStep(provider) ||
-    needsSecretKeyStep(provider) ||
     needsBaseUrlStep(provider) ||
-    needsRegionStep(provider) ||
     (modelIdOverride === null &&
       process.env[OPENWIKI_MODEL_ID_ENV_KEY] === undefined) ||
     needsLangSmithStep();
@@ -97,34 +74,8 @@ export function needsCredentialSetup(
     : !isOpenWikiOnboardingCompleteSync();
 }
 
-export function needsAwsCredentialRepair(provider: OpenWikiProvider): boolean {
-  return (
-    providerUsesAwsSdkCredentials(provider) &&
-    getMissingProviderEnvKey(provider) !== null
-  );
-}
-
-/**
- * Whether the provider still needs its primary credential collected. For
- * `oauth` providers this is a valid, non-expired stored token; for API-key
- * providers it is a pasted key; for keyless providers (gemini-enterprise) it is
- * the required GCP project id.
- */
-export function needsCredentialStep(
-  provider: OpenWikiProvider,
-  authMode?: OpenAICompatibleAuthMode,
-): boolean {
-  if (providerUsesOAuth(provider)) {
-    return !hasValidStoredToken();
-  }
-
-  if (provider === "openai-compatible") {
-    return (
-      (authMode ?? resolveOpenAICompatibleAuthMode()) === "api-key" &&
-      !isCredentialConfigured(provider, "api-key")
-    );
-  }
-
+/** Whether the provider still needs its API key collected. */
+export function needsCredentialStep(provider: OpenWikiProvider): boolean {
   return (
     getMissingProviderEnvKey(provider) !== null &&
     credentialStep(provider) !== null
@@ -132,54 +83,22 @@ export function needsCredentialStep(
 }
 
 /** The step that collects the provider's primary credential. */
-export function credentialStep(
-  provider: OpenWikiProvider,
-  authMode?: OpenAICompatibleAuthMode,
-): PromptStep | null {
-  if (provider === "openai-compatible") {
-    return (authMode ?? resolveOpenAICompatibleAuthMode()) === "entra-id"
-      ? null
-      : "api-key";
-  }
-
-  if (providerUsesOAuth(provider)) {
-    return "oauth-login";
-  }
-
-  if (providerUsesAwsSdkCredentials(provider)) {
-    return null;
-  }
-
-  if (providerUsesExternalCliAuth(provider)) {
-    return "external-cli-auth";
-  }
-
-  if (providerRequiresApiKey(provider)) {
-    return "api-key";
-  }
-
-  return getProviderProjectEnvKey(provider) ? "gcp-project" : null;
+export function credentialStep(provider: OpenWikiProvider): PromptStep | null {
+  return providerRequiresApiKey(provider) ? "api-key" : null;
 }
 
 /**
  * Every managed env key the wizard lets you set for a provider, in checklist
- * order: the provider selection, its credential keys, the model, and the
- * LangSmith tracing key. Used to detect which of them a shell export is
+ * order: the provider selection, its credential key, the base URL, the model,
+ * and the LangSmith tracing key. Used to detect which of them a shell export is
  * currently shadowing (a shell var wins at runtime and would silently override
  * the choice made here). Returns key names only, never values.
  */
 export function getWizardManagedEnvKeys(provider: OpenWikiProvider): string[] {
   return [
     OPENWIKI_PROVIDER_ENV_KEY,
-    ...(provider === "openai-compatible"
-      ? [OPENAI_COMPATIBLE_AUTH_ENV_KEY, OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY]
-      : []),
     getProviderApiKeyEnvKey(provider),
-    getProviderSecretKeyEnvKey(provider),
-    getProviderProjectEnvKey(provider),
-    getProviderLocationEnvKey(provider),
     getProviderBaseUrlEnvKey(provider),
-    getProviderRegionEnvKey(provider),
     OPENWIKI_MODEL_ID_ENV_KEY,
     OPENWIKI_REASONING_EFFORT_ENV_KEY,
     "LANGSMITH_API_KEY",
@@ -222,15 +141,12 @@ export function getReasoningEffortSelectionIndex(
  * The setup steps that apply to a provider and run mode, in the order the wizard
  * walks them. Unlike the skip-based waterfall in {@link getInitialStep}, this
  * includes steps already satisfied by the environment, so navigation can reach
- * and re-edit an auto-skipped step. The provider's primary credential step
- * ({@link credentialStep}) is emitted once; for keyless providers that step is
- * the GCP project, so it is not appended again below.
+ * and re-edit an auto-skipped step.
  */
 export function orderedSetupSteps(
   provider: OpenWikiProvider,
   mode: OpenWikiRunMode,
   allowModeSelection: boolean,
-  authMode?: OpenAICompatibleAuthMode,
 ): PromptStep[] {
   const steps: PromptStep[] = [];
 
@@ -240,43 +156,16 @@ export function orderedSetupSteps(
 
   steps.push("provider");
 
-  if (provider === "openai-compatible") {
-    steps.push("auth-mode");
-  }
-
-  const primary = credentialStep(provider, authMode);
+  const primary = credentialStep(provider);
   if (primary) {
     steps.push(primary);
   }
 
-  if (providerRequiresSecretKey(provider)) {
-    steps.push("secret-key");
-  }
-  if (getProviderProjectEnvKey(provider) && primary !== "gcp-project") {
-    steps.push("gcp-project");
-  }
-  if (
-    getProviderProjectEnvKey(provider) &&
-    getProviderLocationEnvKey(provider)
-  ) {
-    steps.push("gcp-location");
-  }
   if (providerRequiresBaseUrl(provider)) {
     steps.push("base-url");
   }
-  if (
-    provider === "openai-compatible" &&
-    (authMode ?? resolveOpenAICompatibleAuthMode()) === "entra-id"
-  ) {
-    steps.push("entra-scope");
-  }
-  if (providerRequiresRegion(provider)) {
-    steps.push("region");
-  }
 
-  if (!providerHasFixedModel(provider)) {
-    steps.push("model");
-  }
+  steps.push("model");
   steps.push("langsmith");
 
   // Personal mode's template is fixed by the run mode, so it skips the
@@ -300,28 +189,13 @@ export function nextSetupStep(
   provider: OpenWikiProvider,
   mode: OpenWikiRunMode,
   allowModeSelection: boolean,
-  authMode?: OpenAICompatibleAuthMode,
 ): PromptStep | null {
   if (step === null) {
     return null;
   }
-  const spine = orderedSetupSteps(provider, mode, allowModeSelection, authMode);
+  const spine = orderedSetupSteps(provider, mode, allowModeSelection);
   const index = spine.indexOf(step);
   return index >= 0 && index + 1 < spine.length ? spine[index + 1] : null;
-}
-
-export function hasValidStoredToken(
-  env: NodeJS.ProcessEnv = process.env,
-): boolean {
-  const tokens = readCodexTokensFromEnv(env);
-
-  return tokens !== null && !isChatGptTokenExpired(tokens.expiresAtMs);
-}
-
-export function needsGcpProjectStep(provider: OpenWikiProvider): boolean {
-  const projectEnvKey = getProviderProjectEnvKey(provider);
-
-  return projectEnvKey ? !process.env[projectEnvKey] : false;
 }
 
 export function needsBaseUrlStep(provider: OpenWikiProvider): boolean {
@@ -336,28 +210,6 @@ export function isBaseUrlConfigured(provider: OpenWikiProvider): boolean {
   const baseUrlEnvKey = getProviderBaseUrlEnvKey(provider);
 
   return baseUrlEnvKey ? Boolean(process.env[baseUrlEnvKey]) : false;
-}
-
-export function needsSecretKeyStep(provider: OpenWikiProvider): boolean {
-  if (!providerRequiresSecretKey(provider)) {
-    return false;
-  }
-
-  return !isSecretKeyConfigured(provider);
-}
-
-export function isSecretKeyConfigured(provider: OpenWikiProvider): boolean {
-  const secretKeyEnvKey = getProviderSecretKeyEnvKey(provider);
-
-  return secretKeyEnvKey ? Boolean(process.env[secretKeyEnvKey]) : false;
-}
-
-export function needsRegionStep(provider: OpenWikiProvider): boolean {
-  if (!providerRequiresRegion(provider)) {
-    return false;
-  }
-
-  return !isRegionConfigured(provider);
 }
 
 /**
@@ -377,23 +229,8 @@ export function needsLangSmithStep(
   return !env.LANGSMITH_API_KEY && env.LANGCHAIN_TRACING_V2 === undefined;
 }
 
-export function isRegionConfigured(provider: OpenWikiProvider): boolean {
-  return resolveProviderRegion(provider) !== undefined;
-}
-
-export function isCredentialConfigured(
-  provider: OpenWikiProvider,
-  authMode?: OpenAICompatibleAuthMode,
-): boolean {
-  if (provider === "openai-compatible") {
-    return (authMode ?? resolveOpenAICompatibleAuthMode()) === "entra-id"
-      ? true
-      : Boolean(process.env[OPENAI_COMPATIBLE_API_KEY_ENV_KEY]?.trim());
-  }
-
-  return providerUsesOAuth(provider)
-    ? hasValidStoredToken()
-    : getMissingProviderEnvKey(provider) === null;
+export function isCredentialConfigured(provider: OpenWikiProvider): boolean {
+  return getMissingProviderEnvKey(provider) === null;
 }
 
 /**
@@ -438,30 +275,14 @@ export function getInitialStep(
     return "provider";
   }
 
-  if (needsAwsCredentialRepair(provider)) {
-    return "region";
-  }
-
   const nextCredentialStep = credentialStep(provider);
 
   if (needsCredentialStep(provider) && nextCredentialStep) {
     return nextCredentialStep;
   }
 
-  if (needsSecretKeyStep(provider)) {
-    return "secret-key";
-  }
-
-  if (needsGcpProjectStep(provider)) {
-    return "gcp-project";
-  }
-
   if (needsBaseUrlStep(provider)) {
     return "base-url";
-  }
-
-  if (needsRegionStep(provider)) {
-    return "region";
   }
 
   if (
@@ -505,10 +326,6 @@ export function getNextStepAfterProvider(
   mode: OpenWikiRunMode = "code",
   forceModelStep = false,
 ): PromptStep | null {
-  if (needsAwsCredentialRepair(provider)) {
-    return "region";
-  }
-
   const nextCredentialStep = credentialStep(provider);
 
   if (needsCredentialStep(provider) && nextCredentialStep) {
@@ -531,86 +348,10 @@ export function getNextStepAfterApiKey(
   mode: OpenWikiRunMode,
   forceModelStep = false,
 ): PromptStep | null {
-  if (needsSecretKeyStep(provider)) {
-    return "secret-key";
-  }
-
-  return getNextStepAfterSecretKey(
-    provider,
-    modelIdOverride,
-    onboardingConfig,
-    mode,
-    forceModelStep,
-  );
-}
-
-export function getNextStepAfterSecretKey(
-  provider: OpenWikiProvider,
-  modelIdOverride: string | null,
-  onboardingConfig: OpenWikiOnboardingConfig,
-  mode: OpenWikiRunMode,
-  forceModelStep = false,
-): PromptStep | null {
-  if (needsGcpProjectStep(provider)) {
-    return "gcp-project";
-  }
-
-  return getNextStepAfterGcpLocation(
-    provider,
-    modelIdOverride,
-    onboardingConfig,
-    mode,
-    forceModelStep,
-  );
-}
-
-export function getNextStepAfterGcpLocation(
-  provider: OpenWikiProvider,
-  modelIdOverride: string | null,
-  onboardingConfig: OpenWikiOnboardingConfig = createEmptyOnboardingConfig(),
-  mode: OpenWikiRunMode = "code",
-  forceModelStep = false,
-): PromptStep | null {
   if (needsBaseUrlStep(provider)) {
     return "base-url";
   }
 
-  return getNextStepAfterBaseUrl(
-    provider,
-    modelIdOverride,
-    onboardingConfig,
-    mode,
-    forceModelStep,
-  );
-}
-
-export function getNextStepAfterBaseUrl(
-  provider: OpenWikiProvider,
-  modelIdOverride: string | null,
-  onboardingConfig: OpenWikiOnboardingConfig,
-  mode: OpenWikiRunMode,
-  forceModelStep = false,
-): PromptStep | null {
-  if (needsRegionStep(provider)) {
-    return "region";
-  }
-
-  return getNextStepAfterRegion(
-    provider,
-    modelIdOverride,
-    onboardingConfig,
-    mode,
-    forceModelStep,
-  );
-}
-
-export function getNextStepAfterRegion(
-  provider: OpenWikiProvider,
-  modelIdOverride: string | null,
-  onboardingConfig: OpenWikiOnboardingConfig,
-  mode: OpenWikiRunMode,
-  forceModelStep = false,
-): PromptStep | null {
   if (
     modelIdOverride === null &&
     (forceModelStep || process.env[OPENWIKI_MODEL_ID_ENV_KEY] === undefined)
@@ -843,15 +584,9 @@ export function isScheduleStep(step: PromptStep | null): boolean {
   return Boolean(step?.startsWith("global-"));
 }
 
-/**
- * Label for the provider's primary credential input. Bedrock authenticates
- * with an IAM access key ID (paired with a secret access key), not a single
- * opaque API key, so its prompt reads differently from every other provider.
- */
+/** Label for the provider's primary credential input. */
 export function getApiKeyFieldLabel(provider: OpenWikiProvider): string {
-  return provider === "bedrock"
-    ? `${getProviderLabel(provider)} access key ID`
-    : `${getProviderLabel(provider)} API key`;
+  return `${getProviderLabel(provider)} API key`;
 }
 
 export function getModelSetupDetail(
@@ -953,14 +688,10 @@ export function getInputDisplayWidth(
 }
 
 export function getProviderArticle(provider: OpenWikiProvider): "a" | "an" {
-  return provider === "baseten" ||
-    provider === "fireworks" ||
-    provider === "gemini" ||
-    provider === "gemini-enterprise" ||
-    provider === "mistral" ||
-    provider === "nebius"
-    ? "a"
-    : "an";
+  const label = getProviderLabel(provider);
+  // Letter-by-letter acronyms open with a vowel sound ("an LM Studio model").
+  if (/^(LM|xAI)/iu.test(label)) return "an";
+  return /^[aeiou]/iu.test(label) ? "an" : "a";
 }
 
 export function getTemplateGoal(templateId: string | undefined): string {

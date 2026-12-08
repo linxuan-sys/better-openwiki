@@ -31,27 +31,15 @@ function makeProps(
     selectedMode: "personal",
     provider: "anthropic",
     providerConfirmed: false,
-    authMode: "api-key",
-    authModeSelectionIndex: 0,
     apiKey: null,
-    oauthTokens: null,
-    secretKey: null,
-    gcpProject: null,
-    gcpLocation: null,
     baseUrl: null,
-    entraScope: null,
-    region: null,
     modelId: null,
     modelIdOverride: null,
     langSmithKey: null,
     onboardingConfig: createEmptyOnboardingConfig(),
-    copied: false,
     input: "",
-    isLoggingIn: false,
-    loginUrl: null,
     codeRepoPathInput: "",
     codeRepoRoot: "/tmp/repo",
-    externalCliAuth: { kind: "idle" },
     codeRepoSelectionIndex: 0,
     cronFieldSelectionIndex: 0,
     cronModeSelectionIndex: 0,
@@ -116,16 +104,16 @@ describe("InitSetupView", () => {
     expect(frame).toContain("Model");
   });
 
-  test("renders the OAuthLoginPrompt branch for the oauth-login step", () => {
+  test("renders the base-url prompt branch for the custom gateway", () => {
     const frame = frameOf(
       makeProps({
-        step: "oauth-login",
-        provider: "openai-chatgpt",
-        loginUrl: "https://auth.example/login",
+        step: "base-url",
+        provider: "openai-compatible",
+        input: "https://gateway.example/openai/v1",
       }),
     );
-    expect(frame).toContain("ChatGPT login");
-    expect(frame).toContain("https://auth.example/login");
+    expect(frame).toContain("Enter the Custom (OpenAI-compatible) base URL.");
+    expect(frame).toContain("https://gateway.example/openai/v1");
   });
 
   test("renders the Prompt panel for a non-oauth step", () => {
@@ -166,79 +154,44 @@ describe("InitSetupView", () => {
     expect(frame).toContain("Run mode");
   });
 
-  test("an AWS SDK provider renders the AWS credentials and region rows", () => {
-    const frame = frameOf(
-      makeProps({ provider: "bedrock", step: "region", region: "us-west-2" }),
-    );
-    expect(frame).toContain("AWS credentials");
-    expect(frame).toContain("Region");
-    expect(frame).toContain("us-west-2");
+  test("the keyless local provider renders no provider-key row", () => {
+    const frame = frameOf(makeProps({ provider: "lmstudio", step: "model" }));
+    expect(frame).toContain("LMStudio");
+    expect(frame).not.toContain("Provider key");
+    expect(frame).not.toContain("Base URL");
   });
 
-  test("Entra mode displays delegated auth without a provider-key row", () => {
-    vi.stubEnv("OPENAI_COMPATIBLE_AUTH", "entra-id");
+  test("a catalog provider's label comes from the vendored catalog", () => {
+    const deepseek = frameOf(
+      makeProps({ provider: "deepseek", step: "api-key" }),
+    );
+    expect(deepseek).toContain("DeepSeek");
+    expect(deepseek).toContain("DEEPSEEK_API_KEY=");
+
+    const zhipuai = frameOf(
+      makeProps({ provider: "zhipuai", step: "api-key" }),
+    );
+    expect(zhipuai).toContain("Z.ai");
+    expect(zhipuai).toContain("ZHIPU_API_KEY=");
+  });
+
+  test("the custom gateway renders both a key row and a base URL row", () => {
     const frame = frameOf(
       makeProps({
         provider: "openai-compatible",
-        authMode: "entra-id",
         step: "base-url",
+        baseUrl: "https://gateway.example/openai/v1",
       }),
     );
-
-    expect(frame).toContain("Authentication");
-    expect(frame).toContain(
-      "Microsoft Entra ID via Azure Identity (checked on first request)",
-    );
-    expect(frame).not.toContain("Provider key");
+    expect(frame).toContain("Provider key");
+    expect(frame).toContain("Base URL");
+    expect(frame).toContain("https://gateway.example/openai/v1");
   });
 
-  test("in-session Entra selection overrides an API-key shell setting in the checklist", () => {
-    vi.stubEnv("OPENAI_COMPATIBLE_AUTH", "api-key");
-    const frame = frameOf(
-      makeProps({
-        provider: "openai-compatible",
-        authMode: "entra-id",
-        entraScope: "api://gateway/.default",
-        step: "entra-scope",
-      }),
-    );
-
-    expect(frame).toContain("Microsoft Entra ID via Azure Identity");
-    expect(frame).toContain("api://gateway/.default");
-    expect(frame).not.toContain("Provider key");
-  });
-
-  test("an OAuth provider renders the ChatGPT login row", () => {
-    const frame = frameOf(
-      makeProps({
-        provider: "openai-chatgpt",
-        step: "provider",
-        oauthTokens: {
-          access: "a",
-          refresh: "r",
-          expiresAtMs: 1,
-          accountId: "acct",
-          email: "me@example.com",
-          planType: "pro",
-        },
-      }),
-    );
-    expect(frame).toContain("ChatGPT login");
-  });
-
-  test("a Vertex provider renders GCP project and location with entered values", () => {
-    const frame = frameOf(
-      makeProps({
-        provider: "gemini-enterprise",
-        step: "gcp-project",
-        gcpProject: "proj-1",
-        gcpLocation: "us-central1",
-      }),
-    );
-    expect(frame).toContain("GCP project");
-    expect(frame).toContain("proj-1");
-    expect(frame).toContain("GCP location");
-    expect(frame).toContain("us-central1");
+  test("a provider with a preset base URL renders no base URL row", () => {
+    const frame = frameOf(makeProps({ provider: "openrouter", step: "model" }));
+    expect(frame).toContain("OpenRouter");
+    expect(frame).not.toContain("Base URL");
   });
 
   test("an OpenAI-compatible provider renders the base URL row", () => {
@@ -309,8 +262,10 @@ describe("InitSetupView", () => {
     expect(supported).toContain("max");
     expect(supported).toContain("Provider default");
 
+    // Every OpenAI preset in the catalog declares reasoning efforts, so the
+    // negative case uses a catalog model that declares none.
     const unsupported = frameOf(
-      makeProps({ modelId: "gpt-5.5", provider: "openai", step: "model" }),
+      makeProps({ modelId: "glm-4.5", provider: "zhipuai", step: "model" }),
     );
     expect(unsupported).not.toContain("Reasoning effort");
   });

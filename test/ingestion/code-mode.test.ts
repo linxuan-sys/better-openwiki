@@ -887,17 +887,17 @@ describe("ensureCodeModeRepoSetup workflow provider block", () => {
 
   test("authenticates the provider the operator configured", async () => {
     const workflow = await generateWorkflow({
-      OPENWIKI_PROVIDER: "copilot",
-      OPENWIKI_MODEL_ID: "gpt-5.6-terra",
+      OPENWIKI_PROVIDER: "deepseek",
+      OPENWIKI_MODEL_ID: "deepseek-v4-pro",
     });
 
     // A fixed provider block ships every non-default setup a workflow whose
     // first scheduled run fails on a secret the repo was never told about.
-    expect(workflow).toContain("OPENWIKI_PROVIDER: copilot");
+    expect(workflow).toContain("OPENWIKI_PROVIDER: deepseek");
     expect(workflow).toContain(
-      "COPILOT_API_KEY: ${{ secrets.COPILOT_API_KEY }}",
+      "DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}",
     );
-    expect(workflow).toContain('OPENWIKI_MODEL_ID: "gpt-5.6-terra"');
+    expect(workflow).toContain('OPENWIKI_MODEL_ID: "deepseek-v4-pro"');
     expect(workflow).not.toContain("OPENROUTER_API_KEY");
   });
 
@@ -922,35 +922,23 @@ describe("ensureCodeModeRepoSetup workflow provider block", () => {
     );
   });
 
-  test.each([
-    ["custom", " api://gateway/.default ", "api://gateway/.default"],
-    ["default", undefined, "https://cognitiveservices.azure.com/.default"],
-  ])(
-    "generates keyless Entra workflow with %s scope",
-    async (_name, scope, expectedScope) => {
-      const workflow = await generateWorkflow({
-        OPENWIKI_PROVIDER: "openai-compatible",
-        OPENAI_COMPATIBLE_AUTH: "entra-id",
-        OPENAI_COMPATIBLE_ENTRA_SCOPE: scope,
-        OPENWIKI_MODEL_ID: "gateway-model",
-      });
-      const run = requireWorkflowStep(
-        parseWorkflowSteps(workflow),
-        "Run OpenWiki",
-      );
+  test("ships no API-key secret for a keyless local preset", async () => {
+    const workflow = await generateWorkflow({
+      OPENWIKI_PROVIDER: "lmstudio",
+      OPENWIKI_MODEL_ID: "openai/gpt-oss-20b",
+    });
+    const run = requireWorkflowStep(
+      parseWorkflowSteps(workflow),
+      "Run OpenWiki",
+    );
 
-      expect(run.env).toMatchObject({
-        OPENWIKI_PROVIDER: "openai-compatible",
-        OPENAI_COMPATIBLE_AUTH: "entra-id",
-        OPENAI_COMPATIBLE_ENTRA_SCOPE: expectedScope,
-        OPENAI_COMPATIBLE_BASE_URL: "${{ vars.OPENAI_COMPATIBLE_BASE_URL }}",
-        OPENWIKI_MODEL_ID: "gateway-model",
-      });
-      expect(run.env).not.toHaveProperty("OPENAI_COMPATIBLE_API_KEY");
-      expect(workflow).not.toContain("secrets.OPENAI_COMPATIBLE_API_KEY");
-      expect(workflow).toContain("Configure unattended Azure Identity");
-    },
-  );
+    expect(run.env).toMatchObject({
+      OPENWIKI_PROVIDER: "lmstudio",
+      OPENWIKI_MODEL_ID: "openai/gpt-oss-20b",
+    });
+    expect(run.env).not.toHaveProperty("LMSTUDIO_API_KEY");
+    expect(workflow).not.toContain("secrets.LMSTUDIO_API_KEY");
+  });
 
   test("carries the streaming opt-in into the scheduled run", async () => {
     // A gateway that only serves SSE would otherwise return empty content in
@@ -969,30 +957,19 @@ describe("ensureCodeModeRepoSetup workflow provider block", () => {
     expect(notOptedIn).not.toContain("OPENWIKI_OPENAI_COMPATIBLE_STREAMING");
   });
 
-  test("pairs both AWS credentials and the region for Bedrock", async () => {
-    const workflow = await generateWorkflow({ OPENWIKI_PROVIDER: "bedrock" });
+  test("never emits removed native-auth settings", async () => {
+    const workflow = await generateWorkflow({ OPENWIKI_PROVIDER: "deepseek" });
 
-    expect(workflow).toContain(
-      "BEDROCK_AWS_SECRET_ACCESS_KEY: ${{ secrets.BEDROCK_AWS_SECRET_ACCESS_KEY }}",
-    );
-    expect(workflow).toContain(
-      "BEDROCK_AWS_REGION: ${{ vars.BEDROCK_AWS_REGION }}",
-    );
-    // Bedrock model availability is account- and region-specific, so there is
-    // no preset to suggest and a guessed ID would fail at runtime.
-    expect(workflow).not.toContain("OPENWIKI_MODEL_ID");
-  });
-
-  test("does not pin a rotating browser-login token as a secret", async () => {
-    const workflow = await generateWorkflow({
-      OPENWIKI_PROVIDER: "openai-chatgpt",
-    });
-
-    expect(workflow).toContain("OPENWIKI_PROVIDER: openai-chatgpt");
-    // The stored access token is refreshed in place, so a repo secret holding
-    // it breaks on the first rotation rather than authenticating the run.
-    expect(workflow).not.toContain("secrets.OPENAI_CHATGPT_ACCESS_TOKEN");
-    expect(workflow).toContain("browser login");
+    for (const fragment of [
+      "BEDROCK_AWS_SECRET_ACCESS_KEY",
+      "AWS_ROLE_ARN",
+      "OPENAI_COMPATIBLE_ENTRA_SCOPE",
+      "OPENAI_CHATGPT_ACCESS_TOKEN",
+      "COPILOT_API_KEY",
+      "Configure unattended Azure Identity",
+    ]) {
+      expect(workflow).not.toContain(fragment);
+    }
   });
 
   test("quotes the model ID so reserved YAML characters survive", async () => {

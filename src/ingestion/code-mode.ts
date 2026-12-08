@@ -1,16 +1,11 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
-  getProviderAuthMethod,
   getProviderConfig,
-  OPENAI_COMPATIBLE_AUTH_ENV_KEY,
-  OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY,
   OPENAI_COMPATIBLE_STREAMING_ENV_KEY,
   OPENWIKI_MODEL_ID_ENV_KEY,
   OPENWIKI_VERSION,
-  providerUsesEntraId,
   resolveConfiguredProvider,
-  resolveOpenAICompatibleEntraScope,
   resolveOpenAiCompatibleStreaming,
 } from "../config/constants.js";
 import { isFileNotFoundError } from "../platform/fs-errors.js";
@@ -463,53 +458,26 @@ function removeRanges(
  * workflow whose first scheduled run fails on a credential the repo never had.
  *
  * Only what the provider config actually pins down is emitted. Secrets go
- * through `secrets.`, non-sensitive settings (endpoint, project, region)
- * through `vars.`, so neither has to be reverse-engineered from a stack trace.
+ * through `secrets.`, non-sensitive settings (endpoint) through `vars.`, so
+ * neither has to be reverse-engineered from a stack trace.
  */
 function createWorkflowProviderEnv(env: NodeJS.ProcessEnv): string {
   const provider = resolveConfiguredProvider(env);
   const config = getProviderConfig(provider);
   const lines = [`OPENWIKI_PROVIDER: ${provider}`];
 
-  if (providerUsesEntraId(provider, env)) {
-    lines.push(
-      `${OPENAI_COMPATIBLE_AUTH_ENV_KEY}: entra-id`,
-      `${OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY}: ${JSON.stringify(
-        resolveOpenAICompatibleEntraScope(env),
-      )}`,
-      "# Configure unattended Azure Identity before Run OpenWiki (for example,",
-      "# azure/login with OIDC, managed identity, or workload identity).",
-    );
-  } else if (getProviderAuthMethod(provider) === "oauth") {
-    // The stored access token is short-lived and refreshed in place, so
-    // pinning it as a repo secret would break on the first rotation.
-    lines.push(
-      `# ${config.label} authenticates through a browser login, which has no`,
-      "# unattended equivalent. Supply CI credentials for it yourself.",
-    );
-  } else if (config.apiKeyEnvKey !== undefined) {
+  if (config.apiKeyEnvKey !== undefined && config.requiresApiKey !== false) {
     lines.push(
       `${config.apiKeyEnvKey}: \${{ secrets.${config.apiKeyEnvKey} }}`,
     );
-    if (config.secretKeyEnvKey !== undefined) {
-      lines.push(
-        `${config.secretKeyEnvKey}: \${{ secrets.${config.secretKeyEnvKey} }}`,
-      );
-    }
   }
 
   if (config.requiresBaseUrl && config.baseUrlEnvKey !== undefined) {
     lines.push(`${config.baseUrlEnvKey}: \${{ vars.${config.baseUrlEnvKey} }}`);
   }
-  if (config.projectEnvKey !== undefined) {
-    lines.push(`${config.projectEnvKey}: \${{ vars.${config.projectEnvKey} }}`);
-  }
-  if (config.requiresRegion && config.regionEnvKey !== undefined) {
-    lines.push(`${config.regionEnvKey}: \${{ vars.${config.regionEnvKey} }}`);
-  }
 
-  // Bedrock ships no preset model list because entitlements are account- and
-  // region-specific, so there is nothing safe to suggest and the line is left out.
+  // A preset with no catalog model list (a custom gateway) has nothing safe to
+  // suggest, so the line is left out.
   const modelId =
     env[OPENWIKI_MODEL_ID_ENV_KEY]?.trim() || config.modelOptions[0]?.id;
   if (modelId !== undefined) {

@@ -162,6 +162,36 @@ describe("SlashMenu", () => {
     expect(frame).toContain("Providers");
   });
 
+  test("the provider menu filters by the typed query and windows long lists", () => {
+    const { lastFrame } = render(
+      <SlashMenu
+        currentModelId="opus"
+        currentProvider="anthropic"
+        currentReasoningEffort={null}
+        input="/provider deep"
+        menuState={{ kind: "provider", selectedIndex: 0 }}
+      />,
+    );
+    const frame = plain(lastFrame());
+
+    expect(frame).toContain("filter: deep");
+    expect(frame).toContain("DeepSeek");
+    expect(frame).not.toContain("Anthropic");
+
+    const { lastFrame: wideFrame } = render(
+      <SlashMenu
+        currentModelId="opus"
+        currentProvider="anthropic"
+        currentReasoningEffort={null}
+        input="/provider"
+        menuState={{ kind: "provider", selectedIndex: 200 }}
+      />,
+    );
+
+    expect(plain(wideFrame())).toContain("Showing");
+    expect(plain(wideFrame())).not.toContain("OpenAI\n");
+  });
+
   test("renders the model menu labeled for the current provider", () => {
     const { lastFrame } = render(
       <SlashMenu
@@ -189,7 +219,7 @@ describe("SlashMenu", () => {
     );
     const frame = plain(lastFrame());
 
-    expect(frame).toContain("Reasoning effort for NVIDIA NIM");
+    expect(frame).toContain("Reasoning effort for Nvidia");
     expect(frame).toContain("Provider default");
     expect(frame).toContain("none");
     expect(frame).toContain("low");
@@ -455,7 +485,7 @@ describe("ChatInput keyboard interactions", () => {
 
   test("/effort reports unsupported models without offering a menu", async () => {
     const { press, lastFrame, unmount } = await renderInput({
-      currentModelId: "gpt-5.5",
+      currentModelId: "gpt-4-turbo",
       currentProvider: "openai",
     });
 
@@ -464,7 +494,7 @@ describe("ChatInput keyboard interactions", () => {
     await press("\r");
 
     expect(plain(lastFrame())).toContain(
-      "Reasoning effort is not supported for OpenAI model gpt-5.5.",
+      "Reasoning effort is not supported for OpenAI model gpt-4-turbo.",
     );
     unmount();
   });

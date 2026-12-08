@@ -16,17 +16,15 @@ afterEach(() => {
 });
 
 describe("getAuthFixSteps", () => {
-  test("returns AWS credential-chain guidance for aws-sdk providers", () => {
+  test("returns only the re-enter step for a keyless local preset", () => {
     const steps = getAuthFixSteps({
       apiKeyEnvKey: undefined,
       keyFromShell: false,
-      provider: "bedrock",
+      provider: "lmstudio",
     });
 
-    expect(steps).toHaveLength(4);
-    expect(steps[0]).toContain("aws sts get-caller-identity");
-    // The AWS branch returns early, so the generic re-enter step is absent.
-    expect(steps.some((step) => step.includes("--init"))).toBe(false);
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toContain("Re-enter your key");
   });
 
   test("leads with the unset-shell step when the key came from the shell", () => {

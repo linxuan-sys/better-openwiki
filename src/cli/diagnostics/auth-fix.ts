@@ -1,6 +1,5 @@
 import {
   getProviderApiKeyEnvKey,
-  providerUsesAwsSdkCredentials,
   type OpenWikiProvider,
 } from "../../config/constants.js";
 import { getShellEnvValue } from "../../config/env.js";
@@ -16,8 +15,7 @@ import { isAuthError } from "../../platform/diagnostics.js";
 export interface AuthFix {
   /**
    * The env var that holds the failing provider's API key (e.g.
-   * `ANTHROPIC_API_KEY`), or undefined when the provider has no single key var
-   * (such as the AWS SDK credential chain).
+   * `ANTHROPIC_API_KEY`), or undefined when the provider has no key var.
    */
   apiKeyEnvKey: string | undefined;
 
@@ -61,24 +59,12 @@ export function getAuthFix(
 }
 
 /**
- * The ordered, human-readable remediation steps for an {@link AuthFix},
- * tailored to the provider: AWS SDK providers get credential-chain guidance,
- * key-based providers get "unset the shadowing shell export" when relevant plus
- * the re-enter-your-key fallback.
+ * The ordered, human-readable remediation steps for an {@link AuthFix}:
+ * "unset the shadowing shell export" when relevant plus the re-enter-your-key
+ * fallback.
  */
 export function getAuthFixSteps(authFix: AuthFix): string[] {
   const steps: string[] = [];
-
-  if (providerUsesAwsSdkCredentials(authFix.provider)) {
-    steps.push(
-      "Verify the selected AWS identity with `aws sts get-caller-identity` in the same environment.",
-      "Configure the AWS SDK credential chain (OIDC/workload role, AWS_PROFILE/SSO, or standard AWS credentials) and a Bedrock region, then retry.",
-      "Unset AWS_BEARER_TOKEN_BEDROCK for OIDC/IAM runs; a bearer token takes precedence when present.",
-      `A complete BEDROCK_AWS_ACCESS_KEY_ID/BEDROCK_AWS_SECRET_ACCESS_KEY pair takes precedence; unset both in the shell and remove both from ${openWikiEnvDisplayPath} to use ambient AWS credentials.`,
-    );
-
-    return steps;
-  }
 
   if (authFix.keyFromShell && authFix.apiKeyEnvKey) {
     steps.push(

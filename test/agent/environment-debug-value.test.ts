@@ -1,29 +1,30 @@
 import { describe, expect, test } from "vitest";
 import { formatEnvironmentDebugValue } from "../../src/agent/index.ts";
 import {
-  OPENAI_COMPATIBLE_AUTH_ENV_KEY,
-  OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY,
+  OPENAI_COMPATIBLE_BASE_URL_ENV_KEY,
+  OPENAI_COMPATIBLE_STREAMING_ENV_KEY,
   OPENWIKI_MODEL_ID_ENV_KEY,
   OPENWIKI_PROVIDER_ENV_KEY,
+  OPENWIKI_PROVIDER_RETRY_ATTEMPTS_ENV_KEY,
 } from "../../src/config/constants.ts";
 
 // formatEnvironmentDebugValue feeds the --debug env dump, which can end up in
-// pasted bug reports. redaction.test.ts covers the AWS/secret-key masking; the
-// cases below cover the non-secret classification branches and the URL
+// pasted bug reports. redaction.test.ts covers the catalog secret-key masking;
+// the cases below cover the non-secret classification branches and the URL
 // scrubbing helper, verifying that low-sensitivity values stay legible while a
 // URL's credentials/query/fragment are stripped.
 
 describe("formatEnvironmentDebugValue – non-secret classification", () => {
-  test("prints Entra auth mode and scope as non-secret configuration", () => {
+  test("prints gateway streaming and retry settings as non-secret configuration", () => {
     expect(
-      formatEnvironmentDebugValue(OPENAI_COMPATIBLE_AUTH_ENV_KEY, "entra-id"),
-    ).toBe('set(value="entra-id")');
+      formatEnvironmentDebugValue(OPENAI_COMPATIBLE_STREAMING_ENV_KEY, "false"),
+    ).toBe('set(value="false")');
     expect(
       formatEnvironmentDebugValue(
-        OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY,
-        "api://gateway/.default",
+        OPENWIKI_PROVIDER_RETRY_ATTEMPTS_ENV_KEY,
+        "5",
       ),
-    ).toBe('set(value="api://gateway/.default")');
+    ).toBe('set(value="5")');
   });
 
   test("reports an unset variable rather than printing undefined", () => {
@@ -87,6 +88,19 @@ describe("formatEnvironmentDebugValue – URL-typed keys", () => {
     }
   });
 
+  test("a catalog gateway base URL is scrubbed like any other URL-typed key", () => {
+    const result = formatEnvironmentDebugValue(
+      OPENAI_COMPATIBLE_BASE_URL_ENV_KEY,
+      "https://user:pass@gateway.example.com/v1?token=abc#frag",
+    );
+
+    expect(result).toContain('url="https://gateway.example.com/v1"');
+    expect(result).toContain("redacted=auth+query+hash");
+    for (const leaked of ["user", "pass", "token=abc", "frag"]) {
+      expect(result).not.toContain(leaked);
+    }
+  });
+
   test("a URL-typed key holding a non-URL value falls back to a length preview", () => {
     // If a base-URL env var is misconfigured with a non-URL string, new URL()
     // throws and the formatter degrades to the generic preview shape instead
@@ -97,5 +111,41 @@ describe("formatEnvironmentDebugValue – URL-typed keys", () => {
     );
 
     expect(result).toMatch(/^set\(length=\d+, preview=/u);
+  });
+
+  test("every catalog preset base URL is scrubbed, not just the hardcoded few", () => {
+    for (const key of [
+      "OPENROUTER_BASE_URL",
+      "ANTHROPIC_BASE_URL",
+      "DEEPSEEK_BASE_URL",
+    ]) {
+      const result = formatEnvironmentDebugValue(
+        key,
+        "https://user:pass@gateway.example.com/v1?api_key=abc#frag",
+      );
+
+      expect(result).toContain('url="https://gateway.example.com/v1"');
+      expect(result).toContain("redacted=auth+query+hash");
+      for (const leaked of ["user", "pass", "api_key=abc", "frag"]) {
+        expect(result).not.toContain(leaked);
+      }
+    }
+  });
+
+  test("catalog credentials that are not named *_API_KEY stay length-only", () => {
+    const secret = "sk-hf_abcdefghijklmnopqrstuvwx0123456789";
+    for (const key of [
+      "HF_TOKEN",
+      "DATABRICKS_TOKEN",
+      "COPILOT_GITHUB_TOKEN",
+      "ABLIT_KEY",
+      "SNOWFLAKE_ACCOUNT",
+      "OPENWIKI_NOTION_TOKEN",
+      "OPENWIKI_SLACK_BOT_TOKEN",
+    ]) {
+      expect(formatEnvironmentDebugValue(key, secret)).toBe(
+        `set(length=${secret.length})`,
+      );
+    }
   });
 });

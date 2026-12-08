@@ -5,10 +5,6 @@ import {
   ChatMessageChunk,
   ToolMessage,
 } from "@langchain/core/messages";
-import {
-  ThrottlingException,
-  ValidationException,
-} from "@aws-sdk/client-bedrock-runtime";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 type HarnessPage = {
@@ -1240,7 +1236,7 @@ describe("runNativeRepositoryGeneration with concurrent page workers", () => {
     ).toHaveLength(1);
   });
 
-  test("lowers concurrency after a Bedrock token-quota throttle", async () => {
+  test("lowers concurrency after a token-quota throttle carried only in $metadata", async () => {
     harness.planPaths = [
       "/openwiki/a.md",
       "/openwiki/b.md",
@@ -1249,10 +1245,10 @@ describe("runNativeRepositoryGeneration with concurrent page workers", () => {
       "/openwiki/e.md",
     ];
     harness.pageWorkerFailures = 1;
-    harness.pageWorkerFailureError = new ThrottlingException({
-      message: "Too many tokens, please wait before trying again.",
-      $metadata: { httpStatusCode: 429 },
-    });
+    harness.pageWorkerFailureError = Object.assign(
+      new Error("Too many tokens, please wait before trying again."),
+      { name: "ThrottlingException", $metadata: { httpStatusCode: 429 } },
+    );
 
     const events = await runHarness({ pageConcurrency: 3 });
 
@@ -1376,30 +1372,30 @@ describe("isRateLimitError", () => {
     ).toBe(true);
   });
 
-  test("recognizes Bedrock throttling from the AWS SDK", () => {
-    // Converse: HTTP 429, status only in $metadata.
+  test("recognizes throttle-shaped errors by exception name and $metadata status", () => {
+    // The provider SDK reports HTTP 429 only inside $metadata.
     expect(
       isRateLimitError(
-        new ThrottlingException({
-          message: "Too many tokens, please wait before trying again.",
-          $metadata: { httpStatusCode: 429 },
-        }),
+        Object.assign(
+          new Error("Too many tokens, please wait before trying again."),
+          { name: "ThrottlingException", $metadata: { httpStatusCode: 429 } },
+        ),
       ),
     ).toBe(true);
-    // ConverseStream: the throttle arrives as a stream event with no HTTP
-    // status, so only the exception name identifies it.
+    // A streamed throttle arrives with no HTTP status at all, so only the
+    // exception name identifies it.
     expect(
       isRateLimitError(
-        new ThrottlingException({
-          message: "Too many tokens, please wait before trying again.",
-          $metadata: {},
-        }),
+        Object.assign(
+          new Error("Too many tokens, please wait before trying again."),
+          { name: "ThrottlingException", $metadata: {} },
+        ),
       ),
     ).toBe(true);
     expect(
       isRateLimitError(
-        new ValidationException({
-          message: "Input is too long for requested model.",
+        Object.assign(new Error("Input is too long for requested model."), {
+          name: "ValidationException",
           $metadata: { httpStatusCode: 400 },
         }),
       ),

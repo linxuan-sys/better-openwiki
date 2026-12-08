@@ -250,7 +250,7 @@ You can also use OpenWiki's own [Deep Agents](https://github.com/langchain-ai/de
 openwiki --init
 ```
 
-The first run walks you through choosing a provider, credentials, and model, then writes docs to `openwiki/`. OpenWiki supports [fifteen model providers](#model-providers), including hosted models and local OpenAI-compatible endpoints.
+The first run walks you through choosing a provider, credentials, and model, then writes docs to `openwiki/`. OpenWiki ships a [vendored models.dev catalog of OpenAI-compatible providers](#model-providers), including hosted models, Chinese providers, and local OpenAI-compatible endpoints.
 
 Update an existing wiki from repository changes since its last successful run and any stale Claims:
 
@@ -461,110 +461,21 @@ Locally the setup wizard saves this to `~/.openwiki/.env`. In CI, set it as a re
 
 These settings apply when running OpenWiki directly. Coding-agent integrations use the host's authenticated model session.
 
-OpenWiki supports fifteen providers. The onboarding default is OpenAI with `gpt-5.6-terra`. Choose from preset models where available or supply a custom model ID. Provider credentials are stored in `~/.openwiki/.env`.
+OpenWiki runs every provider through one OpenAI-wire engine (`@langchain/openai`) and ships a vendored [models.dev](https://models.dev) catalog of OpenAI-compatible providers (288 presets at this release). The onboarding default is OpenAI with `gpt-5.6-terra`. Each preset lists its catalog models, and you can always type a custom model ID. Provider credentials are stored in `~/.openwiki/.env`.
 
-| Provider                                                     | Credential                              |
-| ------------------------------------------------------------ | --------------------------------------- |
-| **OpenAI** _(default)_                                       | `OPENAI_API_KEY`                        |
-| **OpenAI (ChatGPT login)**                                   | Browser sign-in, uses your ChatGPT plan |
-| **Anthropic**                                                | `ANTHROPIC_API_KEY`                     |
-| **IBM Bob**                                                  | `BOB_API_KEY`                           |
-| **Gemini** (AI Studio)                                       | `GEMINI_API_KEY`                        |
-| **Gemini Enterprise** (Vertex AI)                            | Google ADC, keyless                     |
-| **AWS Bedrock**                                              | IAM credentials                         |
-| **GitHub Copilot**                                           | GitHub CLI session                      |
-| **OpenRouter**                                               | `OPENROUTER_API_KEY`                    |
-| **Nebius / Fireworks / Baseten / NVIDIA NIM / Mistral**      | Provider API key                        |
-| **OpenAI-compatible** (LiteLLM, Ollama, LM Studio, gateways) | Base URL + key                          |
+The catalog is frozen into the package at build time (`src/config/models-catalog.json`); end users never fetch it at runtime. Maintainers refresh it with `pnpm sync:models` before a release.
 
-<details>
-<summary><b>GitHub Copilot</b></summary>
+| Preset                                                                                                 | Credential                  | Notes                                              |
+| ------------------------------------------------------------------------------------------------------ | --------------------------- | -------------------------------------------------- |
+| **OpenAI** _(default)_                                                                                 | `OPENAI_API_KEY`            | Responses API                                      |
+| **Anthropic**                                                                                          | `ANTHROPIC_API_KEY`         | Official OpenAI-compatible endpoint                |
+| **Gemini**                                                                                             | `GEMINI_API_KEY`            | AI Studio OpenAI-compatible endpoint               |
+| **OpenRouter**                                                                                         | `OPENROUTER_API_KEY`        | Provider pinning and output cap below              |
+| **DeepSeek / Alibaba (China) / Moonshot AI (China) / Z.ai / SiliconFlow (China) / Volcengine Ark / …** | Per-provider `<ID>_API_KEY` | Chinese providers sort early in the picker         |
+| **LM Studio**                                                                                          | None                        | Local server, keyless                              |
+| **Custom (OpenAI-compatible)**                                                                         | Base URL + key + model ID   | LiteLLM, Ollama, private gateways, free-text model |
 
-<br/>
-
-The GitHub Copilot provider routes inference through the OpenAI-compatible Copilot API (`https://api.githubcopilot.com`), so teams can reuse an existing Copilot subscription instead of provisioning a separate inference key.
-
-1. Select `GitHub Copilot` during `openwiki --init`. If you have an active [GitHub CLI](https://cli.github.com) session, OpenWiki detects it and offers to reuse it. Otherwise, press <kbd>Tab</kbd> at the credential prompt to run `gh auth login` and sign in.
-2. Choose a model (for example `gpt-5.5`).
-
-OpenWiki leaves the token in the GitHub CLI's own credential store. For CI or another headless environment, set `COPILOT_API_KEY` to a GitHub **OAuth token**. Personal Access Tokens are rejected by the Copilot API for third-party integrations. The local config can stay token-free:
-
-```env
-OPENWIKI_PROVIDER="copilot"
-OPENWIKI_MODEL_ID="gpt-5.5"
-```
-
-In CI, set the `COPILOT_API_KEY` repository secret and export `OPENWIKI_PROVIDER=copilot`.
-
-</details>
-
-<details>
-<summary><b>AWS Bedrock</b></summary>
-
-<br/>
-
-The `bedrock` provider calls foundation models on AWS Bedrock using IAM credentials rather than a single vendor key:
-
-```bash
-OPENWIKI_PROVIDER=bedrock
-BEDROCK_AWS_ACCESS_KEY_ID=your-access-key-id
-BEDROCK_AWS_SECRET_ACCESS_KEY=your-secret-access-key
-BEDROCK_AWS_REGION=us-east-1
-OPENWIKI_MODEL_ID=anthropic.claude-sonnet-5
-```
-
-When explicit Bedrock credentials are not set, OpenWiki uses the AWS SDK default credential provider chain (OIDC/web identity, IAM roles, AWS profiles, ECS/EC2). The region resolves from `BEDROCK_AWS_REGION`, `AWS_REGION`, or `AWS_DEFAULT_REGION`. Available model IDs depend on which foundation models you have enabled in your account and region, so there is no preset list; paste the Bedrock model ID directly.
-
-Some newer models only accept on-demand invocation through a cross-region inference profile. If you see `ValidationException: Invocation of model ID ... with on-demand throughput isn't supported`, prefix the model ID with the profile's region code, for example `us.anthropic.claude-sonnet-5`. Your IAM policy then also needs `bedrock:InvokeModel` / `InvokeModelWithResponseStream` on both the `foundation-model` and `inference-profile` resource types.
-
-</details>
-
-<details>
-<summary><b>Gemini (AI Studio) and Gemini Enterprise (Vertex AI)</b></summary>
-
-<br/>
-
-**Gemini (AI Studio)** runs Google's Gemini models with a single API key:
-
-```bash
-OPENWIKI_PROVIDER=gemini
-GEMINI_API_KEY=your-ai-studio-key
-```
-
-**Gemini Enterprise** runs models from the Gemini Enterprise Model Garden (formerly Vertex AI): Google's Gemini/Gemma, Anthropic's Claude, and partner/open-weight models (Llama, Mistral, DeepSeek, Qwen). It routes each model ID to the right API surface automatically and uses no API key. Authentication happens with Google Application Default Credentials (ADC):
-
-- a service account key file via `GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json`,
-- user credentials from `gcloud auth application-default login`, or
-- workload identity when running on Google Cloud or in CI.
-
-```bash
-OPENWIKI_PROVIDER=gemini-enterprise
-GOOGLE_CLOUD_PROJECT=your-gcp-project
-GOOGLE_CLOUD_LOCATION=global   # optional, defaults to global
-```
-
-Set `OPENWIKI_MODEL_ID` to any Model Garden model. Gemini and Claude ship as presets; partner models are reached by pasting their ID (for example `publishers/meta/models/llama-3.3-70b-instruct-maas`). The credentials need Vertex AI access (`roles/aiplatform.user`), and the models must be enabled in the Model Garden. The `global` endpoint serves Gemini and Claude with the best availability; set `GOOGLE_CLOUD_LOCATION` to a regional endpoint for data residency, and always set it explicitly for region-specific partner (MaaS) models.
-
-For CI, authenticate before the update job runs (for example with [`google-github-actions/auth`](https://github.com/google-github-actions/auth)) and set `OPENWIKI_PROVIDER=gemini-enterprise` and `GOOGLE_CLOUD_PROJECT` in the job environment.
-
-</details>
-
-<details>
-<summary><b>OpenAI (ChatGPT login)</b></summary>
-
-<br/>
-
-The `openai-chatgpt` provider calls OpenAI's Codex backend using your ChatGPT subscription instead of a metered API key, drawing on your Plus/Pro/Team plan's included Codex usage. It serves the same model list as the `openai` provider.
-
-```bash
-OPENWIKI_PROVIDER=openai-chatgpt openwiki code --init
-# or
-OPENWIKI_PROVIDER=openai-chatgpt openwiki personal --init
-```
-
-The wizard opens `https://auth.openai.com` in your browser (and prints the URL for headless/SSH use). After you sign in, OpenWiki captures the OAuth callback, shows the signed-in email and plan, and continues to model selection. It stores the access token, refresh token, expiry, account id, email, and plan in `~/.openwiki/.env`. These are managed for you and the access token is refreshed automatically, so you normally never edit them by hand. Treat the refresh token like a password.
-
-</details>
+Anthropic and Gemini are reached through their vendors' OpenAI-compatible surfaces, so vendor-native features (extended thinking signatures, prompt caching, grounding) are not exposed. AWS Bedrock, Vertex AI / Gemini Enterprise, ChatGPT login, GitHub Copilot, and Microsoft Entra ID gateways are no longer supported; route those through a gateway with the Custom preset instead.
 
 <details>
 <summary><b>OpenAI-compatible endpoints (LiteLLM, Ollama, LM Studio, gateways)</b></summary>
@@ -608,35 +519,6 @@ OPENWIKI_MODEL_ID=your-loaded-model-id
 Some local servers ignore the API key value, but API-key mode still requires
 `OPENAI_COMPATIBLE_API_KEY` because the client expects one.
 
-**Microsoft Entra ID gateways.** During interactive `openwiki --init`, select
-OpenAI-compatible, then Microsoft Entra ID. Enter the HTTPS API root, the token
-scope accepted by your gateway, and the model ID. OpenWiki saves these settings
-for later `--update` runs; it does not ask for or store an access token. Azure
-Identity must be configured separately in each environment that runs OpenWiki.
-For non-interactive runs, set the same values explicitly:
-
-```bash
-OPENWIKI_PROVIDER=openai-compatible
-OPENAI_COMPATIBLE_AUTH=entra-id
-OPENAI_COMPATIBLE_BASE_URL=https://gateway.example.com/openai/v1
-OPENAI_COMPATIBLE_ENTRA_SCOPE=api://gateway-application-id/.default
-OPENWIKI_MODEL_ID=your-gateway-model
-```
-
-`OPENAI_COMPATIBLE_ENTRA_SCOPE` defaults to
-`https://cognitiveservices.azure.com/.default` for Azure OpenAI. Custom gateways
-may require a different scope. Azure Identity obtains and refreshes the bearer
-token on model requests, so no `OPENAI_COMPATIBLE_API_KEY` is needed in Entra
-mode. Generated CI workflows retain the mode and scope but still require you to
-configure an unattended Azure Identity credential in CI.
-
-For workload identity federation, provide `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
-and `AZURE_FEDERATED_TOKEN_FILE` in the environment running OpenWiki. The file
-variable must point to the runner-provided federated token file; do not paste
-the token into OpenWiki or commit the file. When the file variable is set,
-OpenWiki uses `WorkloadIdentityCredential` rather than another credential in
-the default chain. If it is not set, OpenWiki uses `DefaultAzureCredential`.
-
 **Streaming-only gateways.** Some gateways serve only the streaming transport: a non-streaming request is either rejected outright (`Stream must be set to true`) or answered with HTTP 200 and empty content, which leaves you with a blank wiki and no error. OpenWiki issues non-streaming requests internally, so force the streaming transport for those endpoints:
 
 ```bash
@@ -661,7 +543,7 @@ When `OPENWIKI_OPENAI_COMPATIBLE_USE_RESPONSES_API=true` is also set, the effort
 
 <br/>
 
-**Alternative base URLs.** Route a provider at a self-hosted or proxied gateway by setting its base URL alongside its key: `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `BASETEN_BASE_URL`, `FIREWORKS_BASE_URL`, `NVIDIA_BASE_URL`, `MISTRAL_BASE_URL`, `COPILOT_BASE_URL`, or `OPENROUTER_BASE_URL` (for example, OpenRouter's regional `https://us.openrouter.ai/api/v1`). The `openai` provider routes tool calls through the Responses API (`/v1/responses`), which is useful for gateways that expose it.
+**Alternative base URLs.** Every catalog preset accepts a base-URL override named `<ID>_BASE_URL` (uppercase id, dashes to underscores): `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `DEEPSEEK_BASE_URL`, `OPENROUTER_BASE_URL` (for example, OpenRouter's regional `https://us.openrouter.ai/api/v1`), and so on. Use it to route a preset at a self-hosted or proxied gateway. The `openai` provider routes tool calls through the Responses API (`/v1/responses`), which is useful for gateways that expose it.
 
 ```bash
 OPENWIKI_PROVIDER=anthropic
@@ -677,7 +559,7 @@ OPENROUTER_API_KEY=your-key
 OPENWIKI_OPENROUTER_PROVIDER_ONLY=Novita
 ```
 
-**Output-token limit.** OpenWiki uses a 16,384-token per-request default for modern Claude 4/5 models because older LangChain model metadata otherwise limits newer Claude aliases to 4,096 tokens. Set a provider-neutral limit for the currently selected model with:
+**Output-token limit.** Set a provider-neutral limit for the currently selected model with:
 
 ```bash
 OPENWIKI_MAX_OUTPUT_TOKENS=16384
@@ -695,14 +577,12 @@ The OpenRouter-specific setting takes precedence over `OPENWIKI_MAX_OUTPUT_TOKEN
 
 For native worker concurrency and provider retry settings, see [Parallel page workers](#parallel-page-workers).
 
-**Bedrock stream idle timeout.** For the Bedrock provider, set `OPENWIKI_STREAM_IDLE_TIMEOUT` to control how long the client waits for the first or next streamed response chunk, for example `OPENWIKI_STREAM_IDLE_TIMEOUT=300000`. The value is milliseconds and must be an integer from `0` to `2147483647`. Set it to `0` to disable the watchdog. If unset, OpenWiki preserves the `@langchain/aws` provider default. Prefer a sufficiently long finite timeout over disabling the watchdog so a stalled stream cannot hang forever.
-
-**Reasoning effort.** Set `OPENWIKI_REASONING_EFFORT` to configure reasoning for a supported provider and model. OpenAI GPT-5.6 models use the Responses API values `none`, `low`, `medium`, `high`, `xhigh`, and `max`. Gemini 3.6 Flash maps `low`, `medium`, and `high` to Gemini's thinking level. NVIDIA NIM's Nemotron 3 Super supports `none`, `low`, and `high`. In an interactive chat, use `/effort` to choose an available value or `/effort default` to restore the provider default. Leave the variable unset to preserve the provider default; invalid provider, model, or effort combinations fail before a request is sent.
+**Reasoning effort.** Set `OPENWIKI_REASONING_EFFORT` to configure reasoning for a supported provider and model. OpenAI GPT-5.6 models use the Responses API values `none`, `low`, `medium`, `high`, `xhigh`, and `max`; other presets advertise their efforts through the vendored catalog and send them as the chat-completions `reasoning_effort` argument. NVIDIA NIM's Nemotron 3 Super supports `none`, `low`, and `high`. In an interactive chat, use `/effort` to choose an available value or `/effort default` to restore the provider default. Leave the variable unset to preserve the provider default; invalid provider, model, or effort combinations fail before a request is sent.
 
 </details>
 
 > [!NOTE]
-> If there is an inference provider or model you would like to see added, please open a PR.
+> Presets come from the vendored models.dev catalog. To add or refresh providers and models, maintainers run `pnpm sync:models` and commit the regenerated `src/config/models-catalog.json`. Endpoints the catalog does not cover (private gateways, Ollama, self-hosted servers) use the Custom (OpenAI-compatible) preset.
 
 ## Command reference
 

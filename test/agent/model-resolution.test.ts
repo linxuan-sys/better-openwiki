@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { resolveModelId } from "../../src/agent/index.ts";
-import { OPENWIKI_MODEL_ID_ENV_KEY } from "../../src/config/constants.ts";
+import {
+  OPENWIKI_MODEL_ID_ENV_KEY,
+  getDefaultModelId,
+} from "../../src/config/constants.ts";
 import type { OpenWikiRunEvent } from "../../src/agent/types.ts";
 
 const originalModelId = process.env[OPENWIKI_MODEL_ID_ENV_KEY];
@@ -17,7 +20,9 @@ describe("resolveModelId", () => {
   test("uses the provider's first preset when nothing is configured", () => {
     delete process.env[OPENWIKI_MODEL_ID_ENV_KEY];
 
-    expect(resolveModelId({}, "anthropic")).toBe("claude-haiku-4-5");
+    expect(resolveModelId({}, "anthropic")).toBe(
+      getDefaultModelId("anthropic"),
+    );
   });
 
   test("prefers an explicit option over the env var and the preset", () => {
@@ -28,7 +33,7 @@ describe("resolveModelId", () => {
     );
   });
 
-  test.each(["bedrock", "openai-compatible"] as const)(
+  test.each(["azure", "openai-compatible"] as const)(
     "requires an explicit model ID for %s, which has no presets",
     (provider) => {
       delete process.env[OPENWIKI_MODEL_ID_ENV_KEY];
@@ -39,7 +44,7 @@ describe("resolveModelId", () => {
     },
   );
 
-  test.each(["bedrock", "openai-compatible"] as const)(
+  test.each(["azure", "openai-compatible"] as const)(
     "accepts an explicit model ID for %s from the env var",
     (provider) => {
       process.env[OPENWIKI_MODEL_ID_ENV_KEY] = "custom-model-id";

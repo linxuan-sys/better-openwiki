@@ -1,5 +1,6 @@
 import {
   OPENWIKI_REASONING_EFFORT_ENV_KEY,
+  getProviderModelOptions,
   providerUsesResponsesApi,
   resolveOpenAiCompatibleReasoningEffortSupported,
   type OpenWikiProvider,
@@ -17,9 +18,7 @@ export const REASONING_EFFORT_VALUES = [
 export type ReasoningEffort = (typeof REASONING_EFFORT_VALUES)[number];
 
 export type ReasoningTransport =
-  | "responses-reasoning"
-  | "chat-completions-reasoning-effort"
-  | "gemini-thinking-level";
+  "responses-reasoning" | "chat-completions-reasoning-effort";
 
 export type ReasoningCapability = {
   transport: ReasoningTransport;
@@ -40,20 +39,11 @@ const OPENAI_GPT_56_REASONING_CAPABILITY = {
   values: REASONING_EFFORT_VALUES,
 } as const satisfies ReasoningCapability;
 
-const GEMINI_THINKING_LEVEL_REASONING_CAPABILITY = {
-  transport: "gemini-thinking-level",
-  values: ["low", "medium", "high"],
-} as const satisfies ReasoningCapability;
-
-const REASONING_CAPABILITIES: Partial<
-  Record<OpenWikiProvider, Readonly<Record<string, ReasoningCapability>>>
+/** First-party OpenAI Responses reasoning, keyed by model id. */
+const STATIC_REASONING_CAPABILITIES: Readonly<
+  Record<string, Readonly<Record<string, ReasoningCapability>>>
 > = {
   openai: {
-    "gpt-5.6-terra": OPENAI_GPT_56_REASONING_CAPABILITY,
-    "gpt-5.6-luna": OPENAI_GPT_56_REASONING_CAPABILITY,
-    "gpt-5.6-sol": OPENAI_GPT_56_REASONING_CAPABILITY,
-  },
-  "openai-chatgpt": {
     "gpt-5.6-terra": OPENAI_GPT_56_REASONING_CAPABILITY,
     "gpt-5.6-luna": OPENAI_GPT_56_REASONING_CAPABILITY,
     "gpt-5.6-sol": OPENAI_GPT_56_REASONING_CAPABILITY,
@@ -64,10 +54,33 @@ const REASONING_CAPABILITIES: Partial<
       values: ["none", "low", "high"],
     },
   },
-  gemini: {
-    "gemini-3.6-flash": GEMINI_THINKING_LEVEL_REASONING_CAPABILITY,
-  },
 };
+
+/**
+ * Reasoning efforts advertised by the vendored models.dev catalog for a preset
+ * model. Transport follows the provider's API surface (Responses vs chat
+ * completions); every preset except first-party OpenAI is chat-completions.
+ */
+function getCatalogReasoningCapability(
+  provider: OpenWikiProvider,
+  modelId: string,
+): ReasoningCapability | undefined {
+  const option = getProviderModelOptions(provider).find(
+    (candidate) => candidate.id === modelId,
+  );
+  const values = (option?.reasoning ?? []).filter(isReasoningEffort);
+
+  if (values.length === 0) {
+    return undefined;
+  }
+
+  return {
+    transport: providerUsesResponsesApi(provider, modelId)
+      ? "responses-reasoning"
+      : "chat-completions-reasoning-effort",
+    values,
+  };
+}
 
 export function getReasoningCapability(
   provider: OpenWikiProvider,
@@ -78,7 +91,10 @@ export function getReasoningCapability(
     return getOpenAiCompatibleReasoningCapability(modelId, env);
   }
 
-  return REASONING_CAPABILITIES[provider]?.[modelId];
+  return (
+    getCatalogReasoningCapability(provider, modelId) ??
+    STATIC_REASONING_CAPABILITIES[provider]?.[modelId]
+  );
 }
 
 export function isReasoningEffort(value: string): value is ReasoningEffort {

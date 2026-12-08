@@ -6,10 +6,8 @@ import { STEP_GLYPH } from "../../../src/setup/credentials/constants.ts";
 import {
   BorderedInput,
   BorderedMultilineInput,
-  ExternalCliAuthPrompt,
   InputValueWithCursor,
   OAuthAuthorizationLink,
-  OAuthLoginPrompt,
   Prompt,
   SegmentedCronInput,
   SelectionMarker,
@@ -97,36 +95,6 @@ describe("OAuthAuthorizationLink", () => {
   });
 });
 
-describe("OAuthLoginPrompt", () => {
-  test("surfaces the login url and copy hint once a url is available", () => {
-    const frame = frameOf(
-      <OAuthLoginPrompt
-        copied={false}
-        input=""
-        isLoggingIn
-        loginUrl="https://chatgpt.example/device"
-        provider="openai-chatgpt"
-      />,
-    );
-    expect(frame).toContain("https://chatgpt.example/device");
-    expect(frame).toContain("to copy the URL");
-    expect(frame).toContain("Waiting for browser sign-in");
-  });
-
-  test("shows the starting message before a url exists", () => {
-    const frame = frameOf(
-      <OAuthLoginPrompt
-        copied={false}
-        input=""
-        isLoggingIn
-        loginUrl={null}
-        provider="openai-chatgpt"
-      />,
-    );
-    expect(frame).toContain("Starting the ChatGPT login");
-  });
-});
-
 describe("InputValueWithCursor", () => {
   test("shows plain text as entered", () => {
     expect(
@@ -182,88 +150,6 @@ describe("SegmentedCronInput", () => {
   });
 });
 
-describe("ExternalCliAuthPrompt", () => {
-  test("masks a pasted token in the detected state", () => {
-    const frame = frameOf(
-      <ExternalCliAuthPrompt
-        authState={{ kind: "detected" }}
-        input="ghp-secrettoken"
-        provider="copilot"
-      />,
-    );
-    expect(frame).not.toContain("ghp-secrettoken");
-    expect(frame).toContain("Detected an existing");
-  });
-
-  test("prompts to run the login command when a cli is available", () => {
-    const frame = frameOf(
-      <ExternalCliAuthPrompt
-        authState={{ kind: "not-detected", cliAvailable: true }}
-        input=""
-        provider="copilot"
-      />,
-    );
-    expect(frame).toContain("No");
-    expect(frame).toContain("Press Tab to run");
-  });
-
-  test("renders nothing for a provider without an external CLI adapter", () => {
-    const frame = frameOf(
-      <ExternalCliAuthPrompt
-        authState={{ kind: "idle" }}
-        input=""
-        provider="anthropic"
-      />,
-    );
-    expect(frame).toBe("");
-  });
-
-  test("shows the checking message while probing for a credential", () => {
-    const frame = frameOf(
-      <ExternalCliAuthPrompt
-        authState={{ kind: "checking" }}
-        input=""
-        provider="copilot"
-      />,
-    );
-    expect(frame).toContain("Checking for an existing");
-  });
-
-  test("shows the login-in-progress message while signing in", () => {
-    const frame = frameOf(
-      <ExternalCliAuthPrompt
-        authState={{ kind: "logging-in" }}
-        input=""
-        provider="copilot"
-      />,
-    );
-    expect(frame).toContain("follow the prompts in this");
-  });
-
-  test("reports a failed login when the command did not complete", () => {
-    const frame = frameOf(
-      <ExternalCliAuthPrompt
-        authState={{ kind: "login-failed" }}
-        input=""
-        provider="copilot"
-      />,
-    );
-    expect(frame).toContain("did not complete successfully");
-  });
-
-  test("shows the install hint when no cli is available", () => {
-    const frame = frameOf(
-      <ExternalCliAuthPrompt
-        authState={{ kind: "not-detected", cliAvailable: false }}
-        input=""
-        provider="copilot"
-      />,
-    );
-    expect(frame).toContain("Install");
-    expect(frame).not.toContain("Press Tab to run");
-  });
-});
-
 /**
  * Builds a full, valid props bag for the {@link Prompt} step router. Each test
  * overrides only the fields for the step under test, so the render is always
@@ -273,12 +159,9 @@ function makePromptProps(
   overrides: Partial<React.ComponentProps<typeof Prompt>> = {},
 ): React.ComponentProps<typeof Prompt> {
   return {
-    authMode: "api-key",
-    authModeSelectionIndex: 0,
     codeRepoPathInput: "",
     codeRepoRoot: "/tmp/repo",
     codeRepoSelectionIndex: 0,
-    externalCliAuth: { kind: "idle" },
     cronFieldSelectionIndex: 0,
     cronModeSelectionIndex: 0,
     finalSelectionIndex: 0,
@@ -330,15 +213,30 @@ describe("Prompt", () => {
     expect(frame).toContain("Choose a model provider.");
   });
 
-  test("auth-mode offers API key and Entra ID without requesting a token", () => {
-    const frame = promptFrame({
-      step: "auth-mode",
-      provider: "openai-compatible",
-      authModeSelectionIndex: 1,
-    });
-    expect(frame).toContain("API key");
-    expect(frame).toContain("Microsoft Entra ID");
-    expect(frame).toContain("never asks for or saves an access token");
+  test("provider windows the catalog list and reports the total", () => {
+    const frame = promptFrame({ step: "provider" });
+    expect(frame).toContain("Filter: (type to filter)");
+    expect(frame).toContain("Showing 1-10 of");
+    expect(frame).toContain(
+      "Type to filter, use up/down arrows, then press Enter.",
+    );
+  });
+
+  test("provider narrows the list to the typed filter", () => {
+    const frame = promptFrame({ step: "provider", input: "deepseek" });
+    // The pinned custom entry survives every filter, so one catalog hit plus
+    // that entry is two rows.
+    expect(frame).toContain("Filter: deepseek — 2 matches");
+    expect(frame).toContain("DeepSeek");
+    expect(frame).toContain("Custom (OpenAI-compatible)");
+    expect(frame).not.toContain("Showing 1-10 of");
+  });
+
+  test("provider keeps the pinned custom entry when nothing matches", () => {
+    const frame = promptFrame({ step: "provider", input: "zzzz-no-such" });
+    expect(frame).toContain('No matches for "zzzz-no-such".');
+    expect(frame).toContain("Press Backspace to widen the filter.");
+    expect(frame).toContain("Custom (OpenAI-compatible)");
   });
 
   test("api-key prompts to paste the provider key and masks it", () => {
@@ -352,43 +250,6 @@ describe("Prompt", () => {
     expect(frame).not.toContain("sk-secretvalue");
   });
 
-  test("external-cli-auth delegates to the external CLI prompt", () => {
-    const frame = promptFrame({
-      step: "external-cli-auth",
-      provider: "copilot",
-      externalCliAuth: { kind: "detected" },
-    });
-    expect(frame).toContain("Detected an existing");
-  });
-
-  test("secret-key prompts for the provider secret access key and masks it", () => {
-    const frame = promptFrame({
-      step: "secret-key",
-      provider: "bedrock",
-      input: "aws-secret-value",
-    });
-    expect(frame).toContain("secret access key");
-    expect(frame).not.toContain("aws-secret-value");
-  });
-
-  test("gcp-project prompts for the Vertex project id", () => {
-    const frame = promptFrame({
-      step: "gcp-project",
-      provider: "gemini-enterprise",
-      input: "my-proj",
-    });
-    expect(frame).toContain("Google Cloud project ID");
-    expect(frame).toContain("my-proj");
-  });
-
-  test("gcp-location prompts for a Vertex location", () => {
-    const frame = promptFrame({
-      step: "gcp-location",
-      provider: "gemini-enterprise",
-    });
-    expect(frame).toContain("Vertex AI location");
-  });
-
   test("base-url prompts for the provider base URL", () => {
     const frame = promptFrame({
       step: "base-url",
@@ -399,35 +260,30 @@ describe("Prompt", () => {
     expect(frame).toContain("https://api.local/v1");
   });
 
-  test("Entra setup explains HTTPS and the gateway token scope", () => {
-    expect(
-      promptFrame({
-        step: "base-url",
-        provider: "openai-compatible",
-        authMode: "entra-id",
-      }),
-    ).toContain("HTTPS API root");
-    const frame = promptFrame({
-      step: "entra-scope",
-      provider: "openai-compatible",
-      authMode: "entra-id",
-      input: "api://gateway/.default",
-    });
-    expect(frame).toContain("OPENAI_COMPATIBLE_ENTRA_SCOPE");
-    expect(frame).toContain("api://gateway/.default");
-    expect(frame).toContain("checked on the first request");
-  });
-
-  test("region prompts for the provider region", () => {
-    const frame = promptFrame({ step: "region", provider: "bedrock" });
-    expect(frame).toContain("region");
-    expect(frame).toContain("us-east-1");
-  });
-
-  test("model lists the provider model options by default", () => {
-    const frame = promptFrame({ step: "model", provider: "anthropic" });
-    expect(frame).toContain("model.");
+  test("model lists the provider model options and the custom trailer", () => {
+    const frame = promptFrame({ step: "model", provider: "lmstudio" });
+    expect(frame).toContain("Choose an LMStudio model.");
+    expect(frame).toContain("GPT OSS 20B");
     expect(frame).toContain("Custom model ID");
+    expect(frame).toContain("Filter: (type to filter) — 4 matches");
+  });
+
+  test("model windows a catalog-sized model list", () => {
+    const frame = promptFrame({ step: "model", provider: "openrouter" });
+    expect(frame).toContain("Choose an OpenRouter model.");
+    expect(frame).toContain("Showing 1-10 of");
+    expect(frame).not.toContain("Custom model ID");
+  });
+
+  test("model narrows the list to the typed filter and keeps the custom row", () => {
+    const frame = promptFrame({
+      step: "model",
+      provider: "lmstudio",
+      input: "coder",
+    });
+    expect(frame).toContain("Qwen3 Coder 30B");
+    expect(frame).toContain("Custom model ID");
+    expect(frame).not.toContain("GPT OSS 20B");
   });
 
   test("reasoning effort lists only the selected model's available values", () => {
@@ -744,8 +600,9 @@ describe("Prompt", () => {
     expect(frame).toContain("one source-specific ingestion");
   });
 
-  test("renders nothing for a step the router does not handle", () => {
-    const frame = promptFrame({ step: "oauth-login" });
-    expect(frame).toBe("");
+  test("model offers only the custom entry for a provider with no presets", () => {
+    const frame = promptFrame({ step: "model", provider: "openai-compatible" });
+    expect(frame).toContain("Custom model ID");
+    expect(frame).toContain("Filter: (type to filter) — 1 match");
   });
 });

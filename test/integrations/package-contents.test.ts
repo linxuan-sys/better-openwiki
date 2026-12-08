@@ -39,7 +39,11 @@ describe("published host integration bundle", () => {
         ["pack", "--dry-run", "--json", "--ignore-scripts", "--cache", cache],
         { cwd: PACKAGE_ROOT, maxBuffer: 5 * 1024 * 1024 },
       );
-      const reports = JSON.parse(stdout) as PackReport[];
+      // npm <=11 prints an array of reports; npm 12 keys the report by package
+      // name. Accept either shape, still requiring exactly one report.
+      const parsed = JSON.parse(stdout) as
+        PackReport[] | Record<string, PackReport>;
+      const reports = Array.isArray(parsed) ? parsed : Object.values(parsed);
       expect(reports).toHaveLength(1);
 
       const packedPaths = reports[0].files.map((file) => file.path);

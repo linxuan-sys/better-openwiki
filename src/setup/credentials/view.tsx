@@ -1,26 +1,14 @@
 import { Box, Text } from "ink";
 import {
-  DEFAULT_VERTEX_LOCATION,
   getDefaultModelId,
-  getMissingProviderEnvKey,
   getProviderApiKeyEnvKey,
   getProviderLabel,
-  getProviderLocationEnvKey,
-  getProviderProjectEnvKey,
-  OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY,
   OPENWIKI_MODEL_ID_ENV_KEY,
   OPENWIKI_REASONING_EFFORT_ENV_KEY,
-  type OpenAICompatibleAuthMode,
   type OpenWikiProvider,
   providerRequiresBaseUrl,
-  providerRequiresRegion,
-  providerRequiresSecretKey,
-  providerUsesAwsSdkCredentials,
-  providerUsesOAuth,
 } from "../../config/constants.js";
-import type { CodexTokens } from "../../agent/openai-chatgpt-oauth.js";
 import type { OpenWikiRunMode } from "../../cli/commands.js";
-import type { ExternalCliAuthState } from "../../auth/external-cli-auth.js";
 import { getShellEnvValue } from "../../config/env.js";
 import type { OpenWikiOnboardingConfig } from "../onboarding.js";
 import {
@@ -33,32 +21,20 @@ import {
   hasValidConfiguredProvider,
   isBaseUrlConfigured,
   isCredentialConfigured,
-  isRegionConfigured,
   isScheduleStep,
-  isSecretKeyConfigured,
   isSourceStep,
-  needsAwsCredentialRepair,
   needsBaseUrlStep,
   needsCredentialStep,
   needsLangSmithStep,
-  needsRegionStep,
-  needsSecretKeyStep,
   resolveStepStatus,
 } from "./steps.js";
-import { getCredentialSetupDetail } from "./format.js";
 import type {
   LangsmithWorkspaceDraft,
   PromptStep,
   SourceSetupOption,
   SourceSetupState,
 } from "./types.js";
-import {
-  OAuthLoginPrompt,
-  Prompt,
-  SetupHeader,
-  SetupPanel,
-  SetupStep,
-} from "./components.js";
+import { Prompt, SetupHeader, SetupPanel, SetupStep } from "./components.js";
 
 /**
  * Props for {@link InitSetupView}: the full snapshot of wizard state, props,
@@ -84,41 +60,11 @@ export interface InitSetupViewProps {
   /** True once the user confirms a provider this session. */
   providerConfirmed: boolean;
 
-  /**
-   * OpenAI-compatible authentication selected for this setup run.
-   */
-  authMode: OpenAICompatibleAuthMode;
-
-  /**
-   * Cursor for the OpenAI-compatible authentication menu.
-   */
-  authModeSelectionIndex: number;
-
   /** API key entered this session, or null when none was typed. */
   apiKey: string | null;
 
-  /** OAuth tokens obtained this session, or null when none were obtained. */
-  oauthTokens: CodexTokens | null;
-
-  /** Secret key entered this session, or null when none was typed. */
-  secretKey: string | null;
-
-  /** GCP project entered this session, or null when none was typed. */
-  gcpProject: string | null;
-
-  /** GCP location entered this session, or null when none was typed. */
-  gcpLocation: string | null;
-
   /** Base URL entered this session, or null when none was typed. */
   baseUrl: string | null;
-
-  /**
-   * Entra token scope entered this session, or null when none was typed.
-   */
-  entraScope: string | null;
-
-  /** Region entered this session, or null when none was typed. */
-  region: string | null;
 
   /** Model ID chosen this session, or null when none was chosen. */
   modelId: string | null;
@@ -135,26 +81,14 @@ export interface InitSetupViewProps {
   /** The onboarding config as the wizard has edited it so far. */
   onboardingConfig: OpenWikiOnboardingConfig;
 
-  /** True once the OAuth login URL was copied to the clipboard. */
-  copied: boolean;
-
   /** The shared single-line input buffer for the active prompt. */
   input: string;
-
-  /** True while the OAuth browser sign-in is in progress. */
-  isLoggingIn: boolean;
-
-  /** The OAuth login URL to display, or null before one is issued. */
-  loginUrl: string | null;
 
   /** Dedicated buffer for the code-repo-path field. */
   codeRepoPathInput: string;
 
   /** The resolved code-repo root path shown on the confirm step. */
   codeRepoRoot: string;
-
-  /** State of the external CLI credential probe/login. */
-  externalCliAuth: ExternalCliAuthState;
 
   /** Selection cursor for the code-repo confirm menu. */
   codeRepoSelectionIndex: number;
@@ -262,28 +196,16 @@ export function InitSetupView({
   selectedMode,
   provider,
   providerConfirmed,
-  authMode,
-  authModeSelectionIndex,
   apiKey,
-  oauthTokens,
-  secretKey,
-  gcpProject,
-  gcpLocation,
   baseUrl,
-  entraScope,
-  region,
   modelId,
   modelIdOverride,
   reasoningEffort = null,
   langSmithKey,
   onboardingConfig,
-  copied,
   input,
-  isLoggingIn,
-  loginUrl,
   codeRepoPathInput,
   codeRepoRoot,
-  externalCliAuth,
   codeRepoSelectionIndex,
   cronFieldSelectionIndex,
   cronModeSelectionIndex,
@@ -317,18 +239,13 @@ export function InitSetupView({
 }: InitSetupViewProps) {
   const needsCredentialPrompt =
     !hasValidConfiguredProvider() ||
-    needsAwsCredentialRepair(provider) ||
-    needsCredentialStep(provider, authMode) ||
-    needsSecretKeyStep(provider) ||
+    needsCredentialStep(provider) ||
     needsBaseUrlStep(provider) ||
-    needsRegionStep(provider) ||
     (modelIdOverride === null &&
       process.env[OPENWIKI_MODEL_ID_ENV_KEY] === undefined) ||
     needsLangSmithStep();
   const apiKeyEnvKey = getProviderApiKeyEnvKey(provider);
-  const primaryCredentialStep = credentialStep(provider, authMode);
-  const projectEnvKey = getProviderProjectEnvKey(provider);
-  const locationEnvKey = getProviderLocationEnvKey(provider);
+  const primaryCredentialStep = credentialStep(provider);
   const selectedModelId =
     modelId ??
     modelIdOverride ??
@@ -401,93 +318,20 @@ export function InitSetupView({
             )}
             detail={getProviderLabel(provider)}
           />
-          {provider === "openai-compatible" ? (
+          {primaryCredentialStep ? (
             <SetupStep
-              label="Authentication"
-              state={resolveStepStatus("auth-mode", step, step !== "provider")}
-              detail={
-                authMode === "entra-id"
-                  ? getCredentialSetupDetail(provider, null, authMode)
-                  : "API key"
-              }
-            />
-          ) : null}
-          {providerUsesAwsSdkCredentials(provider) ? (
-            <SetupStep
-              label="AWS credentials"
-              state={
-                getMissingProviderEnvKey(provider) === null ? "done" : "pending"
-              }
-              detail={getCredentialSetupDetail(provider)}
-            />
-          ) : providerUsesOAuth(provider) || primaryCredentialStep ? (
-            <SetupStep
-              label={
-                providerUsesOAuth(provider) ? "ChatGPT login" : "Provider key"
-              }
+              label="Provider key"
               state={resolveStepStatus(
-                primaryCredentialStep ?? "provider",
+                primaryCredentialStep,
                 step,
-                apiKey !== null ||
-                  isCredentialConfigured(provider, authMode) ||
-                  oauthTokens !== null,
+                apiKey !== null || isCredentialConfigured(provider),
               )}
               detail={
-                providerUsesOAuth(provider)
-                  ? getCredentialSetupDetail(provider, oauthTokens)
-                  : apiKeyEnvKey && getShellEnvValue(apiKeyEnvKey) !== undefined
-                    ? "from shell"
-                    : apiKey !== null ||
-                        isCredentialConfigured(provider, authMode)
-                      ? "configured"
-                      : "not set"
-              }
-            />
-          ) : null}
-          {providerRequiresSecretKey(provider) ? (
-            <SetupStep
-              label="Secret key"
-              state={resolveStepStatus(
-                "secret-key",
-                step,
-                secretKey !== null || isSecretKeyConfigured(provider),
-              )}
-              detail={
-                secretKey !== null || isSecretKeyConfigured(provider)
-                  ? "configured"
-                  : "not set"
-              }
-            />
-          ) : null}
-          {projectEnvKey ? (
-            <SetupStep
-              label="GCP project"
-              state={resolveStepStatus(
-                "gcp-project",
-                step,
-                gcpProject !== null || process.env[projectEnvKey] !== undefined,
-              )}
-              detail={
-                gcpProject ??
-                (process.env[projectEnvKey] ? "configured" : "not set")
-              }
-            />
-          ) : null}
-          {projectEnvKey && locationEnvKey ? (
-            <SetupStep
-              label="GCP location"
-              state={resolveStepStatus(
-                "gcp-location",
-                step,
-                gcpLocation !== null ||
-                  process.env[locationEnvKey] !== undefined,
-                "optional",
-              )}
-              detail={
-                gcpLocation ??
-                (process.env[locationEnvKey]
-                  ? "configured"
-                  : `default ${DEFAULT_VERTEX_LOCATION}`)
+                apiKeyEnvKey && getShellEnvValue(apiKeyEnvKey) !== undefined
+                  ? "from shell"
+                  : apiKey !== null || isCredentialConfigured(provider)
+                    ? "configured"
+                    : "not set"
               }
             />
           ) : null}
@@ -502,38 +346,6 @@ export function InitSetupView({
               detail={
                 baseUrl ??
                 (isBaseUrlConfigured(provider) ? "configured" : "not set")
-              }
-            />
-          ) : null}
-          {provider === "openai-compatible" && authMode === "entra-id" ? (
-            <SetupStep
-              label="Token scope"
-              state={resolveStepStatus(
-                "entra-scope",
-                step,
-                entraScope !== null ||
-                  process.env[OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY] !==
-                    undefined,
-                "optional",
-              )}
-              detail={
-                entraScope ??
-                process.env[OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY] ??
-                "Azure OpenAI default"
-              }
-            />
-          ) : null}
-          {providerRequiresRegion(provider) ? (
-            <SetupStep
-              label="Region"
-              state={resolveStepStatus(
-                "region",
-                step,
-                region !== null || isRegionConfigured(provider),
-              )}
-              detail={
-                region ??
-                (isRegionConfigured(provider) ? "configured" : "not set")
               }
             />
           ) : null}
@@ -640,62 +452,47 @@ export function InitSetupView({
         </Box>
       </Box>
 
-      {step === "oauth-login" ? (
-        <OAuthLoginPrompt
-          copied={copied}
-          input={input}
-          isLoggingIn={isLoggingIn}
-          loginUrl={loginUrl}
-          provider={provider}
-        />
-      ) : (
-        <SetupPanel title="Prompt">
-          {step ? (
-            <Prompt
-              codeRepoPathInput={codeRepoPathInput}
-              authMode={authMode}
-              authModeSelectionIndex={authModeSelectionIndex}
-              codeRepoRoot={codeRepoRoot}
-              externalCliAuth={externalCliAuth}
-              codeRepoSelectionIndex={codeRepoSelectionIndex}
-              cronFieldSelectionIndex={cronFieldSelectionIndex}
-              cronModeSelectionIndex={cronModeSelectionIndex}
-              finalSelectionIndex={finalSelectionIndex}
-              input={input}
-              inputDisplayWidth={inputDisplayWidth}
-              isCustomModelInput={isCustomModelInput}
-              langsmithDraft={langsmithDraft}
-              langsmithRegionSelectionIndex={langsmithRegionSelectionIndex}
-              langsmithWorkspaceSelectionIndex={
-                langsmithWorkspaceSelectionIndex
-              }
-              langsmithWorkspaces={langsmithWorkspaces}
-              modelSelectionIndex={modelSelectionIndex}
-              reasoningEffortOptions={reasoningEffortOptions}
-              reasoningEffortSelectionIndex={reasoningEffortSelectionIndex}
-              onboardingConfig={onboardingConfig}
-              powerModeSelectionIndex={powerModeSelectionIndex}
-              provider={provider}
-              providerSelectionIndex={providerSelectionIndex}
-              runModeSelectionIndex={runModeSelectionIndex}
-              secretInputIndex={secretInputIndex}
-              selectedMode={selectedMode}
-              selectedSource={selectedSource}
-              sourceOptions={activeSourceOptions}
-              sourceContinueSelectionIndex={sourceContinueSelectionIndex}
-              sourceDescriptionSelectionIndex={sourceDescriptionSelectionIndex}
-              sourceSelectionIndex={sourceSelectionIndex}
-              sourceState={sourceState}
-              step={step}
-              suggestedCronDescription={suggestedCronDescription}
-              suggestedCronExpression={suggestedCronExpression}
-              templateSelectionIndex={templateSelectionIndex}
-            />
-          ) : (
-            <Text>Inspecting OpenWiki setup...</Text>
-          )}
-        </SetupPanel>
-      )}
+      <SetupPanel title="Prompt">
+        {step ? (
+          <Prompt
+            codeRepoPathInput={codeRepoPathInput}
+            codeRepoRoot={codeRepoRoot}
+            codeRepoSelectionIndex={codeRepoSelectionIndex}
+            cronFieldSelectionIndex={cronFieldSelectionIndex}
+            cronModeSelectionIndex={cronModeSelectionIndex}
+            finalSelectionIndex={finalSelectionIndex}
+            input={input}
+            inputDisplayWidth={inputDisplayWidth}
+            isCustomModelInput={isCustomModelInput}
+            langsmithDraft={langsmithDraft}
+            langsmithRegionSelectionIndex={langsmithRegionSelectionIndex}
+            langsmithWorkspaceSelectionIndex={langsmithWorkspaceSelectionIndex}
+            langsmithWorkspaces={langsmithWorkspaces}
+            modelSelectionIndex={modelSelectionIndex}
+            reasoningEffortOptions={reasoningEffortOptions}
+            reasoningEffortSelectionIndex={reasoningEffortSelectionIndex}
+            onboardingConfig={onboardingConfig}
+            powerModeSelectionIndex={powerModeSelectionIndex}
+            provider={provider}
+            providerSelectionIndex={providerSelectionIndex}
+            runModeSelectionIndex={runModeSelectionIndex}
+            secretInputIndex={secretInputIndex}
+            selectedMode={selectedMode}
+            selectedSource={selectedSource}
+            sourceOptions={activeSourceOptions}
+            sourceContinueSelectionIndex={sourceContinueSelectionIndex}
+            sourceDescriptionSelectionIndex={sourceDescriptionSelectionIndex}
+            sourceSelectionIndex={sourceSelectionIndex}
+            sourceState={sourceState}
+            step={step}
+            suggestedCronDescription={suggestedCronDescription}
+            suggestedCronExpression={suggestedCronExpression}
+            templateSelectionIndex={templateSelectionIndex}
+          />
+        ) : (
+          <Text>Inspecting OpenWiki setup...</Text>
+        )}
+      </SetupPanel>
 
       {navHistoryLength > 0 ? (
         <Box marginLeft={2}>

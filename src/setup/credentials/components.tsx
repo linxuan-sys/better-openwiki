@@ -3,30 +3,15 @@ import { Box, Text } from "ink";
 import { openWikiEnvDisplayPath } from "../../config/openwiki-home.js";
 import {
   DEFAULT_PROVIDER,
-  DEFAULT_OPENAI_COMPATIBLE_ENTRA_SCOPE,
-  DEFAULT_VERTEX_LOCATION,
   getDefaultModelId,
   getProviderApiKeyEnvKey,
   getProviderBaseUrlEnvKey,
   getProviderLabel,
-  getProviderLocationEnvKey,
-  getProviderProjectEnvKey,
-  getProviderRegionEnvKey,
-  getProviderRegionEnvKeys,
-  getProviderSecretKeyEnvKey,
-  OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY,
   OPENWIKI_MODEL_ID_ENV_KEY,
-  type OpenAICompatibleAuthMode,
   type OpenWikiProvider,
-  resolveProviderRegion,
-  SELECTABLE_OPENWIKI_PROVIDERS,
 } from "../../config/constants.js";
 import type { AuthProviderId } from "../../auth/types.js";
 import type { OpenWikiRunMode } from "../../cli/commands.js";
-import {
-  getExternalCliAuthAdapter,
-  type ExternalCliAuthState,
-} from "../../auth/external-cli-auth.js";
 import { validateCronExpression } from "../../scheduling/schedules.js";
 import type { OpenWikiOnboardingConfig } from "../onboarding.js";
 import {
@@ -36,7 +21,6 @@ import {
   getCronFields,
   getFinalOptionLabel,
   getLangsmithRegionLabel,
-  getModelSelectionOptions,
   type ReasoningEffortSelectionOption,
   getProviderArticle,
   getSourceDescriptionPrompt,
@@ -48,10 +32,8 @@ import {
 import {
   formatSecretInputDisplay,
   formatTerminalHyperlink,
-  getAwsCredentialRepairMessage,
   getOAuthAuthorizationStatusText,
   getSingleLineInputDisplayValue,
-  mask,
 } from "./format.js";
 import {
   CODE_REPO_OPTIONS,
@@ -60,13 +42,19 @@ import {
   FINAL_OPTIONS,
   LANGSMITH_REGION_OPTIONS,
   ONBOARDING_TEMPLATES,
-  OPENAI_COMPATIBLE_AUTH_OPTIONS,
   POWER_MODE_OPTIONS,
   RUN_MODE_OPTIONS,
+  SETUP_LIST_WINDOW_SIZE,
   SOURCE_CONTINUE_OPTIONS,
   STEP_COLOR,
   STEP_GLYPH,
 } from "./constants.js";
+import {
+  getListWindowStart,
+  getModelListRows,
+  getProviderListRows,
+  type SetupListRow,
+} from "./list.js";
 import type {
   LangsmithWorkspaceDraft,
   PromptStep,
@@ -76,12 +64,9 @@ import type {
 } from "./types.js";
 
 export function Prompt({
-  authMode,
-  authModeSelectionIndex,
   codeRepoPathInput,
   codeRepoRoot,
   codeRepoSelectionIndex,
-  externalCliAuth,
   cronFieldSelectionIndex,
   cronModeSelectionIndex,
   finalSelectionIndex,
@@ -113,12 +98,9 @@ export function Prompt({
   suggestedCronExpression,
   templateSelectionIndex,
 }: {
-  authMode: OpenAICompatibleAuthMode;
-  authModeSelectionIndex: number;
   codeRepoPathInput: string;
   codeRepoRoot: string;
   codeRepoSelectionIndex: number;
-  externalCliAuth: ExternalCliAuthState;
   cronFieldSelectionIndex: number;
   cronModeSelectionIndex: number;
   finalSelectionIndex: number;
@@ -173,39 +155,26 @@ export function Prompt({
   }
 
   if (step === "provider") {
+    const rows = getProviderListRows(input);
+
     return (
       <Box flexDirection="column">
         <Text>Choose a model provider.</Text>
-        {SELECTABLE_OPENWIKI_PROVIDERS.map((providerOption, index) => (
-          <Text key={providerOption}>
-            <SelectionMarker isSelected={index === providerSelectionIndex} />{" "}
-            {getProviderLabel(providerOption)}
-            <Text color="gray"> ({providerOption})</Text>
-            {providerOption === DEFAULT_PROVIDER ? (
-              <Text color="gray"> default</Text>
-            ) : null}
-          </Text>
-        ))}
-        <Text color="gray">Use up/down arrows, then press Enter.</Text>
-      </Box>
-    );
-  }
-
-  if (step === "auth-mode") {
-    return (
-      <Box flexDirection="column">
-        <Text>Choose how the OpenAI-compatible gateway authenticates.</Text>
-        {OPENAI_COMPATIBLE_AUTH_OPTIONS.map((option, index) => (
-          <Text key={option.id}>
-            <SelectionMarker isSelected={index === authModeSelectionIndex} />{" "}
-            {option.label}
-          </Text>
-        ))}
-        <Text color="gray">
-          Entra ID uses Azure Identity on each request. OpenWiki never asks for
-          or saves an access token.
-        </Text>
-        <Text color="gray">Use up/down arrows, then press Enter.</Text>
+        <SetupListWindow
+          query={input}
+          rows={rows}
+          selectedIndex={providerSelectionIndex}
+          renderRow={(row, index) => (
+            <Text key={row.id}>
+              <SelectionMarker isSelected={index === providerSelectionIndex} />{" "}
+              {row.label}
+              <Text color="gray"> ({row.id})</Text>
+              {row.id === DEFAULT_PROVIDER ? (
+                <Text color="gray"> default</Text>
+              ) : null}
+            </Text>
+          )}
+        />
       </Box>
     );
   }
@@ -226,67 +195,6 @@ export function Prompt({
     );
   }
 
-  if (step === "external-cli-auth") {
-    return (
-      <ExternalCliAuthPrompt
-        authState={externalCliAuth}
-        input={input}
-        provider={provider}
-      />
-    );
-  }
-
-  if (step === "secret-key") {
-    return (
-      <Box flexDirection="column">
-        <Text>Paste your {getProviderLabel(provider)} secret access key.</Text>
-        <BorderedInput
-          maxDisplayWidth={inputDisplayWidth}
-          marginTop={1}
-          prefix={`${getProviderSecretKeyEnvKey(provider)}=`}
-          secret
-          value={input}
-        />
-        <Text color="gray">Press Enter to save it.</Text>
-      </Box>
-    );
-  }
-
-  if (step === "gcp-project") {
-    return (
-      <Box flexDirection="column">
-        <Text>Enter the Google Cloud project ID with Vertex AI access.</Text>
-        <Text>
-          <Text color="gray">$</Text> {getProviderProjectEnvKey(provider)}={" "}
-          <Text color="yellow">{input}</Text>
-        </Text>
-        <Text color="gray">
-          OpenWiki authenticates with Google Application Default Credentials
-          (run: gcloud auth application-default login). Press Enter to save it.
-        </Text>
-      </Box>
-    );
-  }
-
-  if (step === "gcp-location") {
-    return (
-      <Box flexDirection="column">
-        <Text>
-          Enter a Vertex AI location, or press Enter to use{" "}
-          {DEFAULT_VERTEX_LOCATION}.
-        </Text>
-        <Text>
-          <Text color="gray">$</Text> {getProviderLocationEnvKey(provider)}={" "}
-          <Text color="yellow">{input}</Text>
-        </Text>
-        <Text color="gray">
-          For example global, europe-west1, or us-east5. Press Enter to
-          continue.
-        </Text>
-      </Box>
-    );
-  }
-
   if (step === "base-url") {
     return (
       <Box flexDirection="column">
@@ -296,52 +204,8 @@ export function Prompt({
           <Text color="yellow">{input}</Text>
         </Text>
         <Text color="gray">
-          {authMode === "entra-id" && provider === "openai-compatible"
-            ? "Entra ID requires an HTTPS API root without embedded credentials."
-            : "For example an OpenAI-compatible gateway endpoint (such as a LiteLLM gateway)."}{" "}
-          Press Enter to save it.
-        </Text>
-      </Box>
-    );
-  }
-
-  if (step === "entra-scope") {
-    return (
-      <Box flexDirection="column">
-        <Text>Enter the Entra token scope accepted by your gateway.</Text>
-        <Text>
-          <Text color="gray">$</Text> {OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY}={" "}
-          <Text color="yellow">{input}</Text>
-        </Text>
-        <Text color="gray">
-          Use the scope your gateway expects. The default is{" "}
-          {DEFAULT_OPENAI_COMPATIBLE_ENTRA_SCOPE}. Azure Identity must be
-          configured separately; it is checked on the first request.
-        </Text>
-      </Box>
-    );
-  }
-
-  if (step === "region") {
-    const resolvedRegion = resolveProviderRegion(provider);
-    const credentialRepairMessage = getAwsCredentialRepairMessage(provider);
-
-    return (
-      <Box flexDirection="column">
-        {credentialRepairMessage ? (
-          <Text color="yellow">⚠ {credentialRepairMessage}</Text>
-        ) : null}
-        <Text>
-          Enter the {getProviderLabel(provider)} region
-          {resolvedRegion ? `, or press Enter to keep ${resolvedRegion}` : ""}.
-        </Text>
-        <Text>
-          <Text color="gray">$</Text> {getProviderRegionEnvKey(provider)}={" "}
-          <Text color="yellow">{input}</Text>
-        </Text>
-        <Text color="gray">
-          Uses {getProviderRegionEnvKeys(provider).join(", ")}. For example
-          us-east-1.
+          For example an OpenAI-compatible gateway endpoint (such as a LiteLLM
+          gateway). Press Enter to save it.
         </Text>
       </Box>
     );
@@ -363,33 +227,29 @@ export function Prompt({
       );
     }
 
+    const rows = getModelListRows(provider, input);
+
     return (
       <Box flexDirection="column">
         <Text>
           Choose {getProviderArticle(provider)} {getProviderLabel(provider)}{" "}
           model.
         </Text>
-        {getModelSelectionOptions(provider).map((option, index) => {
-          if (option.kind === "custom") {
-            return (
-              <Text key="custom">
-                <SelectionMarker isSelected={index === modelSelectionIndex} />{" "}
-                Custom model ID
-              </Text>
-            );
-          }
-
-          return (
-            <Text key={option.id}>
+        <SetupListWindow
+          query={input}
+          rows={rows}
+          selectedIndex={modelSelectionIndex}
+          renderRow={(row, index) => (
+            <Text key={row.id}>
               <SelectionMarker isSelected={index === modelSelectionIndex} />{" "}
-              {option.label} <Text color="gray">{option.id}</Text>
-              {option.id === getDefaultModelId(provider) ? (
+              {row.label}
+              {row.id === "custom" ? null : <Text color="gray"> {row.id}</Text>}
+              {row.id === getDefaultModelId(provider) ? (
                 <Text color="gray"> default</Text>
               ) : null}
             </Text>
-          );
-        })}
-        <Text color="gray">Use up/down arrows, then press Enter.</Text>
+          )}
+        />
       </Box>
     );
   }
@@ -946,84 +806,6 @@ export function Prompt({
   return null;
 }
 
-export function ExternalCliAuthPrompt({
-  authState,
-  input,
-  provider,
-}: {
-  authState: ExternalCliAuthState;
-  input: string;
-  provider: OpenWikiProvider;
-}) {
-  const adapter = getExternalCliAuthAdapter(provider);
-  const envKey = getProviderApiKeyEnvKey(provider) ?? "API key";
-
-  if (!adapter) {
-    return null;
-  }
-
-  if (authState.kind === "idle" || authState.kind === "checking") {
-    return (
-      <Text color="gray">
-        Checking for an existing {adapter.credentialDescription}...
-      </Text>
-    );
-  }
-
-  if (authState.kind === "logging-in") {
-    return (
-      <Text color="gray">
-        Running `{adapter.loginCommand}` — follow the prompts in this
-        terminal...
-      </Text>
-    );
-  }
-
-  if (authState.kind === "detected") {
-    return (
-      <Box flexDirection="column">
-        <Text>Detected an existing {adapter.credentialDescription}.</Text>
-        <Text color="gray">
-          Press Enter to use it, Tab to sign in again, or paste a different
-          token below.
-        </Text>
-        <Text>
-          <Text color="gray">$</Text> {envKey}={" "}
-          <Text color="yellow">
-            {input.length > 0 ? mask(input) : `<from ${adapter.name}>`}
-          </Text>
-        </Text>
-      </Box>
-    );
-  }
-
-  return (
-    <Box flexDirection="column">
-      <Text>No {adapter.credentialDescription} detected.</Text>
-      {authState.kind === "login-failed" ? (
-        <Text color="red">
-          `{adapter.loginCommand}` did not complete successfully.
-        </Text>
-      ) : null}
-      {authState.kind === "not-detected" && authState.cliAvailable ? (
-        <Text color="gray">
-          Press Tab to run `{adapter.loginCommand}`, or paste a token below.
-        </Text>
-      ) : (
-        <Text color="gray">
-          {adapter.installHint} You can also paste a token below for CI or other
-          headless use.
-        </Text>
-      )}
-      <Text>
-        <Text color="gray">$</Text> {envKey}={" "}
-        <Text color="yellow">{mask(input)}</Text>
-      </Text>
-      <Text color="gray">Press Enter to save it.</Text>
-    </Box>
-  );
-}
-
 export function SetupHeader() {
   return (
     <Box
@@ -1093,6 +875,64 @@ export function SelectionMarker({ isSelected }: { isSelected: boolean }) {
   );
 }
 
+/**
+ * Renders only the visible window of a filtered setup list, so a catalog-sized
+ * provider list (or a provider with hundreds of models) never floods the panel.
+ * The caller supplies the row markup; the window maths and the empty/scroll
+ * hints live here once for both the provider and model steps.
+ */
+function SetupListWindow({
+  query,
+  renderRow,
+  rows,
+  selectedIndex,
+}: {
+  query: string;
+  renderRow: (row: SetupListRow, index: number) => React.ReactNode;
+  rows: readonly SetupListRow[];
+  selectedIndex: number;
+}) {
+  const windowStart = getListWindowStart(
+    selectedIndex,
+    rows.length,
+    SETUP_LIST_WINDOW_SIZE,
+  );
+  const visibleRows = rows.slice(
+    windowStart,
+    windowStart + SETUP_LIST_WINDOW_SIZE,
+  );
+  // The custom entry is pinned, so a query that matches nothing still leaves one
+  // row on screen. Report that honestly instead of pretending it matched.
+  const onlyPinnedRows =
+    query.trim().length > 0 && rows.every((row) => row.pinned);
+
+  return (
+    <Box flexDirection="column">
+      <Text color="gray">
+        Filter: {query || "(type to filter)"} — {rows.length}{" "}
+        {rows.length === 1 ? "match" : "matches"}
+      </Text>
+      {rows.length === 0 || onlyPinnedRows ? (
+        <Text color="gray">
+          No matches{query.trim() ? ` for "${query.trim()}"` : ""}. Press
+          Backspace to widen the filter.
+        </Text>
+      ) : null}
+      {visibleRows.map((row, offset) => renderRow(row, windowStart + offset))}
+      {rows.length > SETUP_LIST_WINDOW_SIZE ? (
+        <Text color="gray">
+          Showing {windowStart + 1}-
+          {Math.min(windowStart + SETUP_LIST_WINDOW_SIZE, rows.length)} of{" "}
+          {rows.length}
+        </Text>
+      ) : null}
+      <Text color="gray">
+        Type to filter, use up/down arrows, then press Enter.
+      </Text>
+    </Box>
+  );
+}
+
 export function SourceConnectionStatus({
   count,
   isConfigured,
@@ -1130,67 +970,6 @@ export function OAuthAuthorizationLink({
           authProvider,
           copiedToClipboard,
         })}
-      </Text>
-    </Box>
-  );
-}
-
-export function OAuthLoginPrompt({
-  copied,
-  input,
-  isLoggingIn,
-  loginUrl,
-  provider,
-}: {
-  copied: boolean;
-  input: string;
-  isLoggingIn: boolean;
-  loginUrl: string | null;
-  provider: OpenWikiProvider;
-}) {
-  return (
-    <Box flexDirection="column" marginBottom={1}>
-      <Text bold color="cyan">
-        ChatGPT login
-      </Text>
-      <Text>
-        Sign in with your {getProviderLabel(provider)} account to authorize
-        OpenWiki.
-      </Text>
-      {loginUrl ? (
-        <Box flexDirection="column" marginTop={1}>
-          <Text color="gray">
-            Opening your browser. If it does not open, copy this URL:
-          </Text>
-          <Text color="cyan" wrap="wrap">
-            {loginUrl}
-          </Text>
-          <Text color="gray">
-            Press <Text bold>c</Text> to copy the URL
-            {copied ? <Text color="green"> (copied)</Text> : null}
-          </Text>
-          <Box flexDirection="column" marginTop={1}>
-            <Text color="gray">
-              If the browser cannot reach this machine, paste the redirect URL
-              or authorization code and press Enter:
-            </Text>
-            <Text>
-              <Text color="gray">&gt; </Text>
-              {input.length > 0 ? (
-                <Text color="yellow">{input}</Text>
-              ) : (
-                <Text color="gray">(paste here)</Text>
-              )}
-            </Text>
-          </Box>
-        </Box>
-      ) : (
-        <Text color="gray">Starting the ChatGPT login...</Text>
-      )}
-      <Text color="gray">
-        {isLoggingIn
-          ? "Waiting for browser sign-in or pasted URL..."
-          : "Login failed. Press Enter to retry."}
       </Text>
     </Box>
   );

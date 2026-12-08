@@ -132,11 +132,13 @@ describe("OpenAI-compatible function tool strictness", () => {
     ).toEqual(["statement"]);
   });
 
-  test("does not change the OpenAI provider default", () => {
+  test("keeps strict tool calling enabled for the first-party OpenAI provider", () => {
     vi.stubEnv("OPENAI_API_KEY", "mock-only");
-    const model = createModel("openai", "gpt-5.5", 0);
+    const model = createModel("openai", "gpt-5.6-terra", 0);
     expect(model).toBeInstanceOf(ChatOpenAI);
-    expect((model as ChatOpenAI).supportsStrictToolCalling).toBeUndefined();
+    // Only compatible gateways opt out of strict mode; first-party OpenAI keeps
+    // the SDK's strict tool-calling behaviour.
+    expect(model.supportsStrictToolCalling).toBe(true);
   });
 
   test("accepts a new Claim without an id", async () => {

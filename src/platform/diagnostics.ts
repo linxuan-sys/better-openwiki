@@ -1,24 +1,13 @@
-import {
-  ANTHROPIC_API_KEY_ENV_KEY,
-  AWS_ACCESS_KEY_ID_ENV_KEY,
-  AWS_BEARER_TOKEN_BEDROCK_ENV_KEY,
-  AWS_SECRET_ACCESS_KEY_ENV_KEY,
-  AWS_SESSION_TOKEN_ENV_KEY,
-  AWS_WEB_IDENTITY_TOKEN_FILE_ENV_KEY,
-  BASETEN_API_KEY_ENV_KEY,
-  BEDROCK_AWS_ACCESS_KEY_ID_ENV_KEY,
-  BEDROCK_AWS_SECRET_ACCESS_KEY_ENV_KEY,
-  BEDROCK_AWS_SESSION_TOKEN_ENV_KEY,
-  COPILOT_API_KEY_ENV_KEY,
-  FIREWORKS_API_KEY_ENV_KEY,
-  GEMINI_API_KEY_ENV_KEY,
-  MISTRAL_API_KEY_ENV_KEY,
-  NEBIUS_API_KEY_ENV_KEY,
-  NVIDIA_API_KEY_ENV_KEY,
-  OPENAI_API_KEY_ENV_KEY,
-  OPENAI_COMPATIBLE_API_KEY_ENV_KEY,
-  OPENROUTER_API_KEY_ENV_KEY,
-} from "../config/constants.js";
+import { PROVIDER_CONFIGS } from "../config/constants.js";
+
+/** Every catalog preset's API key var, so redaction covers all providers. */
+export const PROVIDER_API_KEY_ENV_KEYS: readonly string[] = [
+  ...new Set(
+    Object.values(PROVIDER_CONFIGS)
+      .map((config) => config.apiKeyEnvKey)
+      .filter((key): key is string => key !== undefined),
+  ),
+];
 
 /**
  * Redacts secrets from text before it is shown to the user or written to a log.
@@ -33,25 +22,7 @@ export function sanitizeDiagnosticText(value: string): string {
   let sanitized = value;
 
   for (const key of [
-    BASETEN_API_KEY_ENV_KEY,
-    AWS_ACCESS_KEY_ID_ENV_KEY,
-    AWS_BEARER_TOKEN_BEDROCK_ENV_KEY,
-    AWS_SECRET_ACCESS_KEY_ENV_KEY,
-    AWS_SESSION_TOKEN_ENV_KEY,
-    AWS_WEB_IDENTITY_TOKEN_FILE_ENV_KEY,
-    BEDROCK_AWS_ACCESS_KEY_ID_ENV_KEY,
-    BEDROCK_AWS_SECRET_ACCESS_KEY_ENV_KEY,
-    BEDROCK_AWS_SESSION_TOKEN_ENV_KEY,
-    COPILOT_API_KEY_ENV_KEY,
-    FIREWORKS_API_KEY_ENV_KEY,
-    GEMINI_API_KEY_ENV_KEY,
-    MISTRAL_API_KEY_ENV_KEY,
-    NEBIUS_API_KEY_ENV_KEY,
-    NVIDIA_API_KEY_ENV_KEY,
-    OPENAI_API_KEY_ENV_KEY,
-    OPENAI_COMPATIBLE_API_KEY_ENV_KEY,
-    ANTHROPIC_API_KEY_ENV_KEY,
-    OPENROUTER_API_KEY_ENV_KEY,
+    ...PROVIDER_API_KEY_ENV_KEYS,
     "AZURE_CLIENT_SECRET",
     "AZURE_CLIENT_CERTIFICATE_PASSWORD",
     "LANGSMITH_API_KEY",

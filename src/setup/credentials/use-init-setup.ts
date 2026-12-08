@@ -1,39 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import path from "node:path";
-import { useInput, useStdin, useStdout } from "ink";
+import { useInput, useStdout } from "ink";
 import { configureAuthProvider } from "../../auth/configure.js";
 import { runOAuthAuth } from "../../auth/oauth.js";
-import { createEntraTokenProvider } from "../../agent/entra-auth.js";
 import {
   DEFAULT_PROVIDER,
-  DEFAULT_OPENAI_COMPATIBLE_ENTRA_SCOPE,
-  DEFAULT_VERTEX_LOCATION,
   getDefaultModelId,
   getProviderApiKeyEnvKey,
   getProviderBaseUrlEnvKey,
   getProviderBaseUrlWarnings,
-  getProviderLocationEnvKey,
-  getProviderProjectEnvKey,
-  getProviderRegionEnvKey,
-  getProviderRegionEnvKeys,
-  getProviderSecretKeyEnvKey,
   OPENWIKI_MODEL_ID_ENV_KEY,
-  OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY,
   OPENWIKI_PROVIDER_ENV_KEY,
   OPENWIKI_REASONING_EFFORT_ENV_KEY,
   type OpenWikiProvider,
-  providerUsesExternalCliAuth,
   resolveConfiguredProvider,
-  resolveOpenAICompatibleAuthMode,
-  type OpenAICompatibleAuthMode,
-  resolveProviderRegion,
-  SELECTABLE_OPENWIKI_PROVIDERS,
 } from "../../config/constants.js";
-import {
-  type ChatGptLoginHandle,
-  type CodexTokens,
-  loginWithChatGPT,
-} from "../../agent/openai-chatgpt-oauth.js";
 import type { OpenWikiRunMode } from "../../cli/commands.js";
 import {
   loadLangSmithSetup,
@@ -41,12 +22,6 @@ import {
   saveLangSmithSetup,
 } from "../../connectors/sources/langsmith/setup.js";
 import type { ConnectorId } from "../../connectors/types.js";
-import {
-  detectExternalCliCredential,
-  isExternalCliAvailable,
-  runExternalCliLogin,
-  type ExternalCliAuthState,
-} from "../../auth/external-cli-auth.js";
 import { getConnectorConfigPath } from "../../config/openwiki-home.js";
 import { getSavedEnvValue, saveOpenWikiEnv } from "../../config/env.js";
 import {
@@ -78,15 +53,10 @@ import {
   getInputDisplayWidth,
   getLangsmithRegionSelectionIndex,
   getModelSelectionIndex,
-  getModelSelectionOptions,
   getReasoningEffortSelectionIndex,
   getReasoningEffortSelectionOptions,
   getNextStepAfterApiKey,
-  getNextStepAfterBaseUrl,
-  getNextStepAfterGcpLocation,
   getNextStepAfterProvider,
-  getNextStepAfterRegion,
-  getNextStepAfterSecretKey,
   getProviderSelectionIndex,
   getRunModeSelectionIndex,
   getSelectedModelId,
@@ -99,7 +69,6 @@ import {
   hydrateRunModeConfig,
   isCodeMode,
   isCredentialConfigured,
-  isSecretKeyConfigured,
   moveSelectionIndex,
   needsEnvValue,
   needsLangSmithStep,
@@ -110,18 +79,13 @@ import {
   shouldStartWithCustomModelInput,
   validateLocalDirectoryPath,
 } from "./steps.js";
-import {
-  copyToClipboard,
-  getAwsCredentialRepairMessage,
-  openLoginUrl,
-} from "./format.js";
+import { getModelListRows, getProviderListRows } from "./list.js";
 import {
   CODE_REPO_OPTIONS,
   CRON_MODE_OPTIONS,
   FINAL_OPTIONS,
   LANGSMITH_REGION_OPTIONS,
   ONBOARDING_TEMPLATES,
-  OPENAI_COMPATIBLE_AUTH_OPTIONS,
   POWER_MODE_OPTIONS,
   RUN_MODE_OPTIONS,
   SOURCE_CONTINUE_OPTIONS,
@@ -179,18 +143,8 @@ export function useInitSetup({
   }
   const [selectedMode, setSelectedMode] = useState<OpenWikiRunMode>(mode);
   const [provider, setProvider] = useState<OpenWikiProvider>(initialProvider);
-  const [authMode, setAuthMode] = useState<OpenAICompatibleAuthMode>(() =>
-    initialProvider === "openai-compatible"
-      ? resolveOpenAICompatibleAuthMode()
-      : "api-key",
-  );
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [baseUrl, setBaseUrl] = useState<string | null>(null);
-  const [entraScope, setEntraScope] = useState<string | null>(null);
-  const [secretKey, setSecretKey] = useState<string | null>(null);
-  const [region, setRegion] = useState<string | null>(null);
-  const [gcpProject, setGcpProject] = useState<string | null>(null);
-  const [gcpLocation, setGcpLocation] = useState<string | null>(null);
   const [modelId, setModelId] = useState<string | null>(null);
   const [reasoningEffort, setReasoningEffort] =
     useState<ReasoningEffortSelection | null>(null);
@@ -231,12 +185,6 @@ export function useInitSetup({
   const [providerSelectionIndex, setProviderSelectionIndex] = useState(() =>
     getProviderSelectionIndex(initialProvider),
   );
-  const [authModeSelectionIndex, setAuthModeSelectionIndex] = useState(() =>
-    initialProvider === "openai-compatible" &&
-    resolveOpenAICompatibleAuthMode() === "entra-id"
-      ? 1
-      : 0,
-  );
   const [modelSelectionIndex, setModelSelectionIndex] = useState(() =>
     getModelSelectionIndex(
       initialProvider,
@@ -274,19 +222,8 @@ export function useInitSetup({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [externalCliAuth, setExternalCliAuth] = useState<ExternalCliAuthState>({
-    kind: "idle",
-  });
-  const externalCliProbeProvider = useRef<OpenWikiProvider | null>(null);
-  const { setRawMode } = useStdin();
   const [isAuthRunning, setIsAuthRunning] = useState(false);
-  const [oauthTokens, setOauthTokens] = useState<CodexTokens | null>(null);
-  const [loginUrl, setLoginUrl] = useState<string | null>(null);
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const [loginAttempt, setLoginAttempt] = useState(0);
-  const [copied, setCopied] = useState(false);
   const [forceModelStep, setForceModelStep] = useState(false);
-  const loginHandleRef = useRef<ChatGptLoginHandle | null>(null);
 
   const activeSourceOptions = useMemo(
     () => getTemplateSourceOptions(getConfigModeId(onboardingConfig)),
@@ -353,13 +290,9 @@ export function useInitSetup({
             runIngestionNow: false,
             savedApiKey: false,
             savedBaseUrl: false,
-            savedGcpLocation: false,
-            savedGcpProject: false,
             savedLangSmithKey: false,
             savedModelId: false,
             savedProvider: false,
-            savedRegion: false,
-            savedSecretKey: false,
             shouldContinueToRun: true,
           });
           return;
@@ -406,164 +339,6 @@ export function useInitSetup({
     mode,
   ]);
 
-  // Drive the browser OAuth login whenever the wizard enters the oauth-login
-  // step or the user retries after a failure.
-  useEffect(() => {
-    if (step !== "oauth-login") {
-      return;
-    }
-
-    let cancelled = false;
-
-    setIsLoggingIn(true);
-    setLoginUrl(null);
-    setCopied(false);
-    setInput("");
-    setError(null);
-    loginHandleRef.current = null;
-
-    void (async () => {
-      try {
-        const tokens = await loginWithChatGPT(
-          (url) => {
-            if (cancelled) {
-              return;
-            }
-
-            setLoginUrl(url);
-            openLoginUrl(url);
-          },
-          (handle) => {
-            if (!cancelled) {
-              loginHandleRef.current = handle;
-            }
-          },
-        );
-
-        if (cancelled) {
-          return;
-        }
-
-        setOauthTokens(tokens);
-        setIsLoggingIn(false);
-
-        const nextStep =
-          nextSetupStep(
-            "oauth-login",
-            provider,
-            selectedMode,
-            allowModeSelection,
-            authMode,
-          ) ??
-          getNextStepAfterApiKey(
-            provider,
-            modelIdOverride,
-            onboardingConfig,
-            selectedMode,
-            forceModelStep,
-          );
-
-        if (nextStep) {
-          setIsCustomModelInput(
-            nextStep === "model" && shouldStartWithCustomModelInput(provider),
-          );
-          seedInputForStep(nextStep);
-          setStep(nextStep);
-          return;
-        }
-
-        await completeSetup({
-          nextApiKey: apiKey,
-          nextBaseUrl: baseUrl,
-          nextSecretKey: secretKey,
-          nextRegion: region,
-          nextGcpLocation: gcpLocation,
-          nextGcpProject: gcpProject,
-          nextLangSmithKey: langSmithKey,
-          nextModelId: modelId,
-          nextOAuthTokens: tokens,
-          nextProvider: provider,
-          runMode: selectedMode,
-        });
-      } catch (loginError) {
-        if (cancelled) {
-          return;
-        }
-
-        setIsLoggingIn(false);
-        setError(getErrorMessage(loginError));
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [step, loginAttempt]);
-
-  useEffect(() => {
-    if (
-      step !== "external-cli-auth" ||
-      !providerUsesExternalCliAuth(provider) ||
-      externalCliProbeProvider.current === provider
-    ) {
-      return;
-    }
-
-    externalCliProbeProvider.current = provider;
-
-    let cancelled = false;
-    setExternalCliAuth({ kind: "checking" });
-
-    void (async () => {
-      const credential = await detectExternalCliCredential(provider);
-
-      if (cancelled) {
-        return;
-      }
-
-      if (credential) {
-        setExternalCliAuth({ kind: "detected" });
-        return;
-      }
-
-      const cliAvailable = await isExternalCliAvailable(provider);
-
-      if (cancelled) {
-        return;
-      }
-
-      setExternalCliAuth({ kind: "not-detected", cliAvailable });
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [step, provider]);
-
-  async function launchExternalCliLogin() {
-    setExternalCliAuth({ kind: "logging-in" });
-    setRawMode?.(false);
-
-    try {
-      const success = await runExternalCliLogin(provider);
-
-      if (!success) {
-        setExternalCliAuth({ kind: "login-failed" });
-        return;
-      }
-
-      const credential = await detectExternalCliCredential(provider);
-
-      setExternalCliAuth(
-        credential
-          ? { kind: "detected" }
-          : { kind: "not-detected", cliAvailable: true },
-      );
-    } finally {
-      setRawMode?.(true);
-    }
-  }
-
   /**
    * Pre-fill the input or selection for a step reached via navigation, so a done
    * step opens ready to edit. Secret steps are pre-filled with the stored key,
@@ -572,10 +347,8 @@ export function useInitSetup({
   function seedInputForStep(target: PromptStep): void {
     switch (target) {
       case "provider":
+        setInput("");
         setProviderSelectionIndex(getProviderSelectionIndex(provider));
-        break;
-      case "auth-mode":
-        setAuthModeSelectionIndex(authMode === "entra-id" ? 1 : 0);
         break;
       case "run-mode":
         setRunModeSelectionIndex(getRunModeSelectionIndex(selectedMode));
@@ -644,51 +417,15 @@ export function useInitSetup({
         setInput(apiKey ?? (envKey ? (getSavedEnvValue(envKey) ?? "") : ""));
         break;
       }
-      case "external-cli-auth": {
-        const envKey = getProviderApiKeyEnvKey(provider);
-        setInput(apiKey ?? (envKey ? (getSavedEnvValue(envKey) ?? "") : ""));
-        break;
-      }
-      case "secret-key": {
-        const envKey = getProviderSecretKeyEnvKey(provider);
-        setInput(secretKey ?? (envKey ? (getSavedEnvValue(envKey) ?? "") : ""));
-        break;
-      }
       case "base-url": {
         const envKey = getProviderBaseUrlEnvKey(provider);
         setInput(baseUrl ?? (envKey ? (getSavedEnvValue(envKey) ?? "") : ""));
         break;
       }
-      case "entra-scope":
-        setInput(
-          entraScope ??
-            getSavedEnvValue(OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY) ??
-            DEFAULT_OPENAI_COMPATIBLE_ENTRA_SCOPE,
-        );
-        break;
-      case "region": {
-        const envKey = getProviderRegionEnvKey(provider);
-        setInput(region ?? (envKey ? (getSavedEnvValue(envKey) ?? "") : ""));
-        break;
-      }
-      case "gcp-project": {
-        const envKey = getProviderProjectEnvKey(provider);
-        setInput(
-          gcpProject ?? (envKey ? (getSavedEnvValue(envKey) ?? "") : ""),
-        );
-        break;
-      }
-      case "gcp-location": {
-        const envKey = getProviderLocationEnvKey(provider);
-        setInput(
-          gcpLocation ?? (envKey ? (getSavedEnvValue(envKey) ?? "") : ""),
-        );
-        break;
-      }
       case "langsmith":
         // Prefill from state or the saved config (masked as dots), matching the
-        // api-key/secret-key steps, so a walk-through Enter keeps the existing
-        // key instead of submitting empty and clearing it.
+        // api-key step, so a walk-through Enter keeps the existing key instead
+        // of submitting empty and clearing it.
         setInput(langSmithKey ?? getSavedEnvValue("LANGSMITH_API_KEY") ?? "");
         break;
       case "template":
@@ -759,26 +496,10 @@ export function useInitSetup({
     const trimmed = input.trim();
     switch (from) {
       case "api-key":
-      case "external-cli-auth":
         if (trimmed) setApiKey(trimmed);
-        break;
-      case "secret-key":
-        if (trimmed) setSecretKey(trimmed);
         break;
       case "base-url":
         if (trimmed) setBaseUrl(trimmed);
-        break;
-      case "entra-scope":
-        if (trimmed) setEntraScope(trimmed);
-        break;
-      case "region":
-        if (trimmed) setRegion(trimmed);
-        break;
-      case "gcp-project":
-        if (trimmed) setGcpProject(trimmed);
-        break;
-      case "gcp-location":
-        if (trimmed) setGcpLocation(trimmed);
         break;
       case "langsmith":
         setLangSmithKey(trimmed);
@@ -820,12 +541,7 @@ export function useInitSetup({
   }
 
   useInput((inputValue, key) => {
-    if (
-      isSaving ||
-      isAuthRunning ||
-      (isLoggingIn && step !== "oauth-login") ||
-      step === null
-    ) {
+    if (isSaving || isAuthRunning || step === null) {
       return;
     }
 
@@ -845,93 +561,22 @@ export function useInitSetup({
       return;
     }
 
-    if (step === "oauth-login") {
-      if (
-        input.length === 0 &&
-        (inputValue === "c" || inputValue === "C") &&
-        !key.ctrl &&
-        !key.meta
-      ) {
-        if (loginUrl) {
-          copyToClipboard(loginUrl);
-          setCopied(true);
-        }
-
-        return;
-      }
-
-      if (key.return) {
-        const pasted = input.trim();
-
-        if (pasted.length > 0) {
-          submitManualLogin(pasted);
-        } else if (!isLoggingIn) {
-          setLoginAttempt((attempt) => attempt + 1);
-        }
-
-        return;
-      }
-
-      if (key.backspace || key.delete) {
-        setInput((value) => value.slice(0, -1));
-        return;
-      }
-
-      const sanitizedInput = sanitizeInputChunk(inputValue);
-
-      if (sanitizedInput && !key.ctrl && !key.meta) {
-        setError(null);
-        setInput((value) => value + sanitizedInput);
-      }
-
-      return;
-    }
-
-    if (
-      step === "external-cli-auth" &&
-      key.tab &&
-      externalCliAuth.kind !== "checking" &&
-      externalCliAuth.kind !== "logging-in"
-    ) {
-      void launchExternalCliLogin();
-      return;
-    }
-
     if (step === "provider") {
-      handleMenuInput(key, () =>
-        setProviderSelectionIndex((index) =>
-          moveSelectionIndex(
-            index,
-            key.upArrow ? -1 : 1,
-            SELECTABLE_OPENWIKI_PROVIDERS.length,
-          ),
-        ),
-      );
-      return;
-    }
-
-    if (step === "auth-mode") {
-      handleMenuInput(key, () =>
-        setAuthModeSelectionIndex((index) =>
-          moveSelectionIndex(
-            index,
-            key.upArrow ? -1 : 1,
-            OPENAI_COMPATIBLE_AUTH_OPTIONS.length,
-          ),
-        ),
+      handleFilterableMenuInput(
+        inputValue,
+        key,
+        getProviderListRows(input).length,
+        setProviderSelectionIndex,
       );
       return;
     }
 
     if (step === "model" && !isCustomModelInput) {
-      handleMenuInput(key, () =>
-        setModelSelectionIndex((index) =>
-          moveSelectionIndex(
-            index,
-            key.upArrow ? -1 : 1,
-            getModelSelectionOptions(provider).length,
-          ),
-        ),
+      handleFilterableMenuInput(
+        inputValue,
+        key,
+        getModelListRows(provider, input).length,
+        setModelSelectionIndex,
       );
       return;
     }
@@ -1173,6 +818,45 @@ export function useInitSetup({
     }
   }
 
+  /**
+   * Menu input for the filterable provider/model lists: arrows move within the
+   * filtered rows, typing edits the filter (which resets the cursor to the first
+   * match), and Enter submits the highlighted row. The filter text is the shared
+   * `input` field, so no separate query state is needed.
+   */
+  function handleFilterableMenuInput(
+    inputValue: string,
+    key: PromptInputKey,
+    rowCount: number,
+    setSelectionIndex: (updater: (index: number) => number) => void,
+  ) {
+    if (key.upArrow || key.downArrow) {
+      setError(null);
+      setSelectionIndex((index) =>
+        moveSelectionIndex(index, key.upArrow ? -1 : 1, rowCount),
+      );
+      return;
+    }
+
+    if (key.return) {
+      void submit();
+      return;
+    }
+
+    if (key.backspace || key.delete) {
+      setInput((value) => value.slice(0, -1));
+      setSelectionIndex(() => 0);
+      return;
+    }
+
+    const sanitizedInput = sanitizeInputChunk(inputValue);
+
+    if (sanitizedInput && !key.ctrl && !key.meta) {
+      setInput((value) => value + sanitizedInput);
+      setSelectionIndex(() => 0);
+    }
+  }
+
   async function submit() {
     setError(null);
     setNotice(null);
@@ -1210,13 +894,8 @@ export function useInitSetup({
       await completeSetup({
         nextApiKey: apiKey,
         nextBaseUrl: baseUrl,
-        nextSecretKey: secretKey,
-        nextRegion: region,
-        nextGcpLocation: gcpLocation,
-        nextGcpProject: gcpProject,
         nextLangSmithKey: langSmithKey,
         nextModelId: modelId,
-        nextOAuthTokens: oauthTokens,
         nextProvider: provider,
         runMode: selectedOption.id,
       });
@@ -1253,31 +932,19 @@ export function useInitSetup({
 
     if (step === "provider") {
       const selectedProvider =
-        SELECTABLE_OPENWIKI_PROVIDERS[providerSelectionIndex] ??
+        getProviderListRows(input)[providerSelectionIndex]?.id ??
         DEFAULT_PROVIDER;
       // Credentials are provider-specific, so switching providers must not carry
-      // the previous provider's key/secret/etc. across (otherwise seedInputForStep
-      // prefills it and empty-submit-keeps would save it under the new provider).
+      // the previous provider's key across (otherwise seedInputForStep prefills
+      // it and empty-submit-keeps would save it under the new provider).
       const switchedProvider = selectedProvider !== provider;
 
       setProvider(selectedProvider);
       setProviderConfirmed(true);
 
       if (switchedProvider) {
-        const nextAuthMode =
-          selectedProvider === "openai-compatible"
-            ? resolveOpenAICompatibleAuthMode()
-            : "api-key";
-        setAuthMode(nextAuthMode);
-        setAuthModeSelectionIndex(nextAuthMode === "entra-id" ? 1 : 0);
         setApiKey(null);
-        setSecretKey(null);
         setBaseUrl(null);
-        setEntraScope(null);
-        setRegion(null);
-        setGcpProject(null);
-        setGcpLocation(null);
-        setOauthTokens(null);
         setModelId(null);
         setReasoningEffort(null);
         setReasoningEffortSelectionIndex(0);
@@ -1300,7 +967,6 @@ export function useInitSetup({
           selectedProvider,
           selectedMode,
           allowModeSelection,
-          authMode,
         ) ??
         getNextStepAfterProvider(
           selectedProvider,
@@ -1330,58 +996,20 @@ export function useInitSetup({
       await completeSetup({
         nextApiKey: apiKey,
         nextBaseUrl: baseUrl,
-        nextSecretKey: secretKey,
-        nextRegion: region,
-        nextGcpLocation: gcpLocation,
-        nextGcpProject: gcpProject,
         nextLangSmithKey: langSmithKey,
         nextModelId: modelId,
-        nextOAuthTokens: oauthTokens,
         nextProvider: selectedProvider,
         runMode: selectedMode,
       });
       return;
     }
 
-    if (step === "auth-mode") {
-      const selectedAuthMode =
-        OPENAI_COMPATIBLE_AUTH_OPTIONS[authModeSelectionIndex]?.id ?? "api-key";
-      setAuthMode(selectedAuthMode);
-      if (selectedAuthMode === "entra-id") {
-        setApiKey(null);
-      }
-      const nextStep = nextSetupStep(
-        "auth-mode",
-        provider,
-        selectedMode,
-        allowModeSelection,
-        selectedAuthMode,
-      );
-      if (nextStep) {
-        seedInputForStep(nextStep);
-        setStep(nextStep);
-      }
-      return;
-    }
-
-    if (step === "api-key" || step === "external-cli-auth") {
+    if (step === "api-key") {
       const trimmedInput = input.trim();
-      const usesExternalCli = step === "external-cli-auth";
-      // Empty submit keeps an existing key (session or env). For an external
-      // CLI session it deliberately saves nothing: the CLI remains the token
-      // owner and the runtime resolves it again for this process only.
-      const nextApiKey =
-        trimmedInput.length > 0
-          ? trimmedInput
-          : usesExternalCli && externalCliAuth.kind === "detected"
-            ? null
-            : apiKey;
+      // Empty submit keeps an existing key (session or env).
+      const nextApiKey = trimmedInput.length > 0 ? trimmedInput : apiKey;
 
-      if (
-        nextApiKey === null &&
-        !(usesExternalCli && externalCliAuth.kind === "detected") &&
-        !isCredentialConfigured(provider, authMode)
-      ) {
+      if (nextApiKey === null && !isCredentialConfigured(provider)) {
         setError(
           `${getProviderApiKeyEnvKey(provider) ?? "API key"} is required.`,
         );
@@ -1393,13 +1021,7 @@ export function useInitSetup({
       }
       setInput("");
       const nextStep =
-        nextSetupStep(
-          step,
-          provider,
-          selectedMode,
-          allowModeSelection,
-          authMode,
-        ) ??
+        nextSetupStep(step, provider, selectedMode, allowModeSelection) ??
         getNextStepAfterApiKey(
           provider,
           modelIdOverride,
@@ -1420,214 +1042,8 @@ export function useInitSetup({
       await completeSetup({
         nextApiKey,
         nextBaseUrl: baseUrl,
-        nextSecretKey: secretKey,
-        nextRegion: region,
-        nextGcpLocation: gcpLocation,
-        nextGcpProject: gcpProject,
         nextLangSmithKey: langSmithKey,
         nextModelId: modelId,
-        nextOAuthTokens: oauthTokens,
-        nextProvider: provider,
-        runMode: selectedMode,
-      });
-      return;
-    }
-
-    if (step === "secret-key") {
-      const trimmedInput = input.trim();
-      // Empty submit keeps an existing secret key (see the api-key step).
-      const nextSecretKey = trimmedInput.length > 0 ? trimmedInput : secretKey;
-
-      if (nextSecretKey === null && !isSecretKeyConfigured(provider)) {
-        setError(
-          `${getProviderSecretKeyEnvKey(provider) ?? "Secret key"} is required.`,
-        );
-        return;
-      }
-
-      if (trimmedInput.length > 0) {
-        setSecretKey(trimmedInput);
-      }
-      setInput("");
-      const nextStep =
-        nextSetupStep(
-          "secret-key",
-          provider,
-          selectedMode,
-          allowModeSelection,
-          authMode,
-        ) ??
-        getNextStepAfterSecretKey(
-          provider,
-          modelIdOverride,
-          onboardingConfig,
-          selectedMode,
-          forceModelStep,
-        );
-
-      if (nextStep) {
-        setIsCustomModelInput(
-          nextStep === "model" && shouldStartWithCustomModelInput(provider),
-        );
-        seedInputForStep(nextStep);
-        setStep(nextStep);
-        return;
-      }
-
-      await completeSetup({
-        nextApiKey: apiKey,
-        nextBaseUrl: baseUrl,
-        nextSecretKey,
-        nextRegion: region,
-        nextGcpLocation: gcpLocation,
-        nextGcpProject: gcpProject,
-        nextLangSmithKey: langSmithKey,
-        nextModelId: modelId,
-        nextOAuthTokens: oauthTokens,
-        nextProvider: provider,
-        runMode: selectedMode,
-      });
-      return;
-    }
-
-    if (step === "region") {
-      const trimmedInput = input.trim();
-      const configuredRegion = resolveProviderRegion(provider);
-      const credentialRepairMessage = getAwsCredentialRepairMessage(provider);
-
-      if (credentialRepairMessage) {
-        setError(credentialRepairMessage);
-        return;
-      }
-
-      if (trimmedInput.length === 0 && !configuredRegion) {
-        const regionEnvKeys = getProviderRegionEnvKeys(provider);
-        setError(
-          `Set one of ${regionEnvKeys.join(", ") || "the supported region variables"}.`,
-        );
-        return;
-      }
-
-      const nextRegion = trimmedInput.length > 0 ? trimmedInput : region;
-
-      if (trimmedInput.length > 0) {
-        setRegion(trimmedInput);
-      }
-      setInput("");
-      const nextStep =
-        nextSetupStep(
-          "region",
-          provider,
-          selectedMode,
-          allowModeSelection,
-          authMode,
-        ) ??
-        getNextStepAfterRegion(
-          provider,
-          modelIdOverride,
-          onboardingConfig,
-          selectedMode,
-          forceModelStep,
-        );
-
-      if (nextStep) {
-        setIsCustomModelInput(
-          nextStep === "model" && shouldStartWithCustomModelInput(provider),
-        );
-        seedInputForStep(nextStep);
-        setStep(nextStep);
-        return;
-      }
-
-      await completeSetup({
-        nextApiKey: apiKey,
-        nextBaseUrl: baseUrl,
-        nextSecretKey: secretKey,
-        nextRegion,
-        nextGcpLocation: gcpLocation,
-        nextGcpProject: gcpProject,
-        nextLangSmithKey: langSmithKey,
-        nextModelId: modelId,
-        nextOAuthTokens: oauthTokens,
-        nextProvider: provider,
-        runMode: selectedMode,
-      });
-      return;
-    }
-
-    if (step === "gcp-project") {
-      const trimmedInput = input.trim();
-
-      if (trimmedInput.length === 0) {
-        setError(
-          `${getProviderProjectEnvKey(provider) ?? "GCP project"} is required.`,
-        );
-        return;
-      }
-
-      if (/\s/u.test(trimmedInput)) {
-        setError("Enter a valid Google Cloud project ID (no spaces).");
-        return;
-      }
-
-      setGcpProject(trimmedInput);
-      setInput("");
-      // gcp-location always follows gcp-project (gemini-enterprise); seed it so a
-      // previously entered location is restored instead of arriving blank.
-      seedInputForStep("gcp-location");
-      setStep("gcp-location");
-      return;
-    }
-
-    if (step === "gcp-location") {
-      const trimmedInput = input.trim();
-
-      if (/\s/u.test(trimmedInput)) {
-        setError(
-          `Enter a valid location (no spaces), or leave blank for ${DEFAULT_VERTEX_LOCATION}.`,
-        );
-        return;
-      }
-
-      const nextGcpLocation = trimmedInput.length > 0 ? trimmedInput : null;
-
-      setGcpLocation(nextGcpLocation);
-      setInput("");
-      const nextStep =
-        nextSetupStep(
-          "gcp-location",
-          provider,
-          selectedMode,
-          allowModeSelection,
-          authMode,
-        ) ??
-        getNextStepAfterGcpLocation(
-          provider,
-          modelIdOverride,
-          onboardingConfig,
-          selectedMode,
-          forceModelStep,
-        );
-
-      if (nextStep) {
-        setIsCustomModelInput(
-          nextStep === "model" && shouldStartWithCustomModelInput(provider),
-        );
-        seedInputForStep(nextStep);
-        setStep(nextStep);
-        return;
-      }
-
-      await completeSetup({
-        nextApiKey: apiKey,
-        nextBaseUrl: baseUrl,
-        nextSecretKey: secretKey,
-        nextRegion: region,
-        nextGcpLocation,
-        nextGcpProject: gcpProject,
-        nextLangSmithKey: langSmithKey,
-        nextModelId: modelId,
-        nextOAuthTokens: oauthTokens,
         nextProvider: provider,
         runMode: selectedMode,
       });
@@ -1652,29 +1068,12 @@ export function useInitSetup({
         setError(`Enter a valid base URL: ${baseUrlWarnings.join(", ")}.`);
         return;
       }
-      if (provider === "openai-compatible" && authMode === "entra-id") {
-        try {
-          createEntraTokenProvider(
-            trimmedInput,
-            DEFAULT_OPENAI_COMPATIBLE_ENTRA_SCOPE,
-          );
-        } catch (validationError) {
-          setError(getErrorMessage(validationError));
-          return;
-        }
-      }
 
       setBaseUrl(trimmedInput);
       setInput("");
       const nextStep =
-        nextSetupStep(
-          "base-url",
-          provider,
-          selectedMode,
-          allowModeSelection,
-          authMode,
-        ) ??
-        getNextStepAfterBaseUrl(
+        nextSetupStep("base-url", provider, selectedMode, allowModeSelection) ??
+        getNextStepAfterApiKey(
           provider,
           modelIdOverride,
           onboardingConfig,
@@ -1694,48 +1093,18 @@ export function useInitSetup({
       await completeSetup({
         nextApiKey: apiKey,
         nextBaseUrl: trimmedInput,
-        nextSecretKey: secretKey,
-        nextRegion: region,
-        nextGcpLocation: gcpLocation,
-        nextGcpProject: gcpProject,
         nextLangSmithKey: langSmithKey,
         nextModelId: modelId,
-        nextOAuthTokens: oauthTokens,
         nextProvider: provider,
         runMode: selectedMode,
       });
       return;
     }
 
-    if (step === "entra-scope") {
-      const nextEntraScope =
-        input.trim() || DEFAULT_OPENAI_COMPATIBLE_ENTRA_SCOPE;
-      setEntraScope(nextEntraScope);
-      setInput("");
-      const nextStep = nextSetupStep(
-        "entra-scope",
-        provider,
-        selectedMode,
-        allowModeSelection,
-        authMode,
-      );
-      if (nextStep) {
-        setIsCustomModelInput(
-          nextStep === "model" && shouldStartWithCustomModelInput(provider),
-        );
-        seedInputForStep(nextStep);
-        setStep(nextStep);
-      }
-      return;
-    }
-
     if (step === "model") {
-      const selectedModelId = getSelectedModelId(
-        provider,
-        modelSelectionIndex,
-        input,
-        isCustomModelInput,
-      );
+      const selectedModelId = isCustomModelInput
+        ? getSelectedModelId(provider, modelSelectionIndex, input, true)
+        : (getModelListRows(provider, input)[modelSelectionIndex]?.id ?? null);
 
       if (!selectedModelId) {
         setError("Paste a valid model ID.");
@@ -1801,14 +1170,9 @@ export function useInitSetup({
       await continueAfterCredentials({
         nextApiKey: apiKey,
         nextBaseUrl: baseUrl,
-        nextSecretKey: secretKey,
-        nextRegion: region,
-        nextGcpLocation: gcpLocation,
-        nextGcpProject: gcpProject,
         nextLangSmithKey,
         nextModelId: modelId,
         nextReasoningEffort: reasoningEffort,
-        nextOAuthTokens: oauthTokens,
         nextProvider: provider,
         runMode: selectedMode,
       });
@@ -2183,15 +1547,11 @@ export function useInitSetup({
             ? codeRepoRoot
             : undefined,
         runIngestionNow,
-        savedApiKey: apiKey !== null || oauthTokens !== null,
+        savedApiKey: apiKey !== null,
         savedBaseUrl: baseUrl !== null,
-        savedGcpLocation: gcpLocation !== null,
-        savedGcpProject: gcpProject !== null,
         savedLangSmithKey: langSmithKey !== null && langSmithKey.length > 0,
         savedModelId: modelId !== null,
         savedProvider: process.env[OPENWIKI_PROVIDER_ENV_KEY] !== provider,
-        savedRegion: region !== null,
-        savedSecretKey: secretKey !== null,
         shouldContinueToRun: runIngestionNow,
       });
     }
@@ -2249,14 +1609,9 @@ export function useInitSetup({
     await continueAfterCredentials({
       nextApiKey: apiKey,
       nextBaseUrl: baseUrl,
-      nextSecretKey: secretKey,
-      nextRegion: region,
-      nextGcpLocation: gcpLocation,
-      nextGcpProject: gcpProject,
       nextLangSmithKey: langSmithKey,
       nextModelId,
       nextReasoningEffort,
-      nextOAuthTokens: oauthTokens,
       nextProvider: provider,
       runMode: selectedMode,
     });
@@ -2378,13 +1733,8 @@ export function useInitSetup({
           : undefined,
       mode: options.runMode,
       runIngestionNow: false,
-      savedApiKey:
-        options.nextApiKey !== null || options.nextOAuthTokens != null,
+      savedApiKey: options.nextApiKey !== null,
       savedBaseUrl: options.nextBaseUrl !== null,
-      savedRegion: options.nextRegion !== null,
-      savedSecretKey: options.nextSecretKey !== null,
-      savedGcpLocation: options.nextGcpLocation !== null,
-      savedGcpProject: options.nextGcpProject !== null,
       savedLangSmithKey:
         options.nextLangSmithKey !== null &&
         options.nextLangSmithKey.length > 0,
@@ -2399,26 +1749,7 @@ export function useInitSetup({
     setIsSaving(true);
 
     try {
-      const updates = buildCredentialEnvUpdates(
-        {
-          ...options,
-          nextAuthMode:
-            options.nextProvider === "openai-compatible" ? authMode : null,
-          nextEntraScope:
-            options.nextProvider === "openai-compatible" &&
-            authMode === "entra-id"
-              ? (entraScope ?? DEFAULT_OPENAI_COMPATIBLE_ENTRA_SCOPE)
-              : null,
-          // Preserve the original default-param semantics: an omitted
-          // (undefined) field falls back to the current oauth tokens, but an
-          // explicit null stays null.
-          nextOAuthTokens:
-            options.nextOAuthTokens === undefined
-              ? oauthTokens
-              : options.nextOAuthTokens,
-        },
-        process.env,
-      );
+      const updates = buildCredentialEnvUpdates(options, process.env);
 
       if (Object.keys(updates).length > 0) {
         await saveOpenWikiEnv(updates);
@@ -2700,53 +2031,22 @@ export function useInitSetup({
     }
   }
 
-  function submitManualLogin(pasted: string): void {
-    const handle = loginHandleRef.current;
-
-    if (!handle) {
-      setError("Login is still starting. Try again in a moment.");
-      return;
-    }
-
-    const errorMessage = handle.submitManual(pasted);
-
-    if (errorMessage) {
-      setError(errorMessage);
-      return;
-    }
-
-    setInput("");
-    setError(null);
-  }
-
   return {
     allowModeSelection,
     step,
     selectedMode,
     provider,
     providerConfirmed,
-    authMode,
-    authModeSelectionIndex,
     apiKey,
-    oauthTokens,
-    secretKey,
-    gcpProject,
-    gcpLocation,
     baseUrl,
-    entraScope,
-    region,
     modelId,
     modelIdOverride,
     reasoningEffort,
     langSmithKey,
     onboardingConfig,
-    copied,
     input,
-    isLoggingIn,
-    loginUrl,
     codeRepoPathInput,
     codeRepoRoot,
-    externalCliAuth,
     codeRepoSelectionIndex,
     cronFieldSelectionIndex,
     cronModeSelectionIndex,

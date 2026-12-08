@@ -1,13 +1,6 @@
-import { codexTokensToEnv } from "../../agent/openai-chatgpt-oauth.js";
 import {
   getProviderApiKeyEnvKey,
   getProviderBaseUrlEnvKey,
-  getProviderLocationEnvKey,
-  getProviderProjectEnvKey,
-  getProviderRegionEnvKey,
-  getProviderSecretKeyEnvKey,
-  OPENAI_COMPATIBLE_AUTH_ENV_KEY,
-  OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY,
   OPENWIKI_MODEL_ID_ENV_KEY,
   OPENWIKI_PROVIDER_ENV_KEY,
   OPENWIKI_REASONING_EFFORT_ENV_KEY,
@@ -18,11 +11,11 @@ import type { CompleteSetupOptions } from "./types.js";
  * Build the `~/.openwiki/.env` update map from the values the wizard collected.
  *
  * Pure: it computes which keys to write and their values, but performs no IO and
- * mutates nothing. The caller resolves the oauth-token fallback and persists the
- * result (via `saveOpenWikiEnv`), which is what owns the file permissions. A key
- * is included only when the wizard collected a value for it, so untouched
- * settings are left as-is. The provider key is written only when it actually
- * changes, so a re-run that keeps the same provider does not churn the file.
+ * mutates nothing. The caller persists the result (via `saveOpenWikiEnv`), which
+ * is what owns the file permissions. A key is included only when the wizard
+ * collected a value for it, so untouched settings are left as-is. The provider
+ * key is written only when it actually changes, so a re-run that keeps the same
+ * provider does not churn the file.
  *
  * @param options - the credential/config values collected this session.
  *
@@ -36,18 +29,11 @@ export function buildCredentialEnvUpdates(
 ): Record<string, string> {
   const {
     nextApiKey,
-    nextAuthMode = null,
     nextBaseUrl,
-    nextEntraScope = null,
-    nextGcpLocation,
-    nextGcpProject,
     nextLangSmithKey,
     nextModelId,
     nextReasoningEffort = null,
-    nextOAuthTokens,
     nextProvider,
-    nextRegion,
-    nextSecretKey,
   } = options;
 
   const updates: Record<string, string> = {};
@@ -56,14 +42,7 @@ export function buildCredentialEnvUpdates(
     updates[OPENWIKI_PROVIDER_ENV_KEY] = nextProvider;
   }
 
-  if (nextProvider === "openai-compatible" && nextAuthMode !== null) {
-    updates[OPENAI_COMPATIBLE_AUTH_ENV_KEY] = nextAuthMode;
-    if (nextAuthMode === "entra-id" && nextEntraScope !== null) {
-      updates[OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY] = nextEntraScope;
-    }
-  }
-
-  if (nextApiKey !== null && nextAuthMode !== "entra-id") {
+  if (nextApiKey !== null) {
     const apiKeyEnvKey = getProviderApiKeyEnvKey(nextProvider);
 
     if (apiKeyEnvKey) {
@@ -71,47 +50,11 @@ export function buildCredentialEnvUpdates(
     }
   }
 
-  if (nextOAuthTokens) {
-    Object.assign(updates, codexTokensToEnv(nextOAuthTokens));
-  }
-
   if (nextBaseUrl !== null) {
     const baseUrlEnvKey = getProviderBaseUrlEnvKey(nextProvider);
 
     if (baseUrlEnvKey) {
       updates[baseUrlEnvKey] = nextBaseUrl;
-    }
-  }
-
-  if (nextSecretKey !== null) {
-    const secretKeyEnvKey = getProviderSecretKeyEnvKey(nextProvider);
-
-    if (secretKeyEnvKey) {
-      updates[secretKeyEnvKey] = nextSecretKey;
-    }
-  }
-
-  if (nextRegion !== null) {
-    const regionEnvKey = getProviderRegionEnvKey(nextProvider);
-
-    if (regionEnvKey) {
-      updates[regionEnvKey] = nextRegion;
-    }
-  }
-
-  if (nextGcpProject !== null) {
-    const projectEnvKey = getProviderProjectEnvKey(nextProvider);
-
-    if (projectEnvKey) {
-      updates[projectEnvKey] = nextGcpProject;
-    }
-  }
-
-  if (nextGcpLocation !== null) {
-    const locationEnvKey = getProviderLocationEnvKey(nextProvider);
-
-    if (locationEnvKey) {
-      updates[locationEnvKey] = nextGcpLocation;
     }
   }
 

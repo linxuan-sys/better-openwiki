@@ -16,24 +16,17 @@ import {
 import type { OpenWikiOnboardingConfig } from "../../src/setup/onboarding.ts";
 
 const ENV_KEYS = [
-  "AWS_ACCESS_KEY_ID",
-  "AWS_DEFAULT_REGION",
-  "AWS_REGION",
-  "AWS_ROLE_ARN",
-  "AWS_SECRET_ACCESS_KEY",
-  "AWS_SESSION_TOKEN",
-  "AWS_WEB_IDENTITY_TOKEN_FILE",
-  "AWS_BEARER_TOKEN_BEDROCK",
-  "BEDROCK_AWS_ACCESS_KEY_ID",
-  "BEDROCK_AWS_REGION",
-  "BEDROCK_AWS_SECRET_ACCESS_KEY",
+  "DEEPSEEK_API_KEY",
+  "LANGCHAIN_TRACING_V2",
   "LANGSMITH_API_KEY",
+  "LMSTUDIO_API_KEY",
   "OPENROUTER_API_KEY",
+  "OPENAI_API_KEY",
   "OPENAI_COMPATIBLE_API_KEY",
-  "OPENAI_COMPATIBLE_AUTH",
   "OPENAI_COMPATIBLE_BASE_URL",
   "OPENWIKI_MODEL_ID",
   "OPENWIKI_PROVIDER",
+  "ZHIPU_API_KEY",
 ] as const;
 
 const originalEnv = new Map<string, string | undefined>(
@@ -191,27 +184,19 @@ describe("resolveStepStatus", () => {
 });
 
 describe("orderedSetupSteps", () => {
-  test("preconfigured Entra mode skips the API-key prompt", () => {
-    process.env.OPENAI_COMPATIBLE_AUTH = "entra-id";
-    delete process.env.OPENAI_COMPATIBLE_API_KEY;
+  test("the keyless local provider skips the API-key prompt", () => {
+    delete process.env.LMSTUDIO_API_KEY;
 
-    expect(orderedSetupSteps("openai-compatible", "code", false)).toEqual([
+    expect(orderedSetupSteps("lmstudio", "code", false)).toEqual([
       "provider",
-      "auth-mode",
-      "base-url",
-      "entra-scope",
       "model",
       "langsmith",
       "code-repo-confirm",
     ]);
-    expect(nextSetupStep("provider", "openai-compatible", "code", false)).toBe(
-      "auth-mode",
-    );
+    expect(nextSetupStep("provider", "lmstudio", "code", false)).toBe("model");
   });
 
-  test("API-key mode keeps the provider-key prompt", () => {
-    delete process.env.OPENAI_COMPATIBLE_AUTH;
-
+  test("the custom gateway keeps the provider-key prompt", () => {
     expect(orderedSetupSteps("openai-compatible", "code", false)).toContain(
       "api-key",
     );
@@ -234,13 +219,25 @@ describe("orderedSetupSteps", () => {
     );
   });
 
-  test("bedrock delegates AWS credentials and only prompts for region", () => {
-    delete process.env.BEDROCK_AWS_ACCESS_KEY_ID;
-    delete process.env.BEDROCK_AWS_SECRET_ACCESS_KEY;
+  test("the custom gateway prompts for a base URL after its key", () => {
+    delete process.env.OPENAI_COMPATIBLE_BASE_URL;
 
-    expect(orderedSetupSteps("bedrock", "code", false)).toEqual([
+    expect(orderedSetupSteps("openai-compatible", "code", false)).toEqual([
       "provider",
-      "region",
+      "api-key",
+      "base-url",
+      "model",
+      "langsmith",
+      "code-repo-confirm",
+    ]);
+  });
+
+  test("a catalog provider with a preset base URL never prompts for one", () => {
+    // deepseek ships a baseURL in the catalog and does not require an override,
+    // so the base-url step is absent even with no env value set.
+    expect(orderedSetupSteps("deepseek", "code", false)).toEqual([
+      "provider",
+      "api-key",
       "model",
       "langsmith",
       "code-repo-confirm",
@@ -272,7 +269,7 @@ describe("getInitialStep", () => {
       "provider",
     );
     expect(
-      getInitialStep(null, "bedrock", undefined, "code", false, true),
+      getInitialStep(null, "lmstudio", undefined, "code", false, true),
     ).toBe("provider");
   });
 
@@ -282,46 +279,31 @@ describe("getInitialStep", () => {
     );
   });
 
-  test("bedrock accepts ambient OIDC credentials and a standard AWS region", () => {
-    process.env.OPENWIKI_PROVIDER = "bedrock";
-    process.env.AWS_ROLE_ARN = "arn:aws:iam::123456789012:role/openwiki";
-    process.env.AWS_WEB_IDENTITY_TOKEN_FILE = "/var/run/secrets/aws/token";
-    process.env.AWS_REGION = "us-east-1";
-    delete process.env.AWS_DEFAULT_REGION;
-    delete process.env.AWS_ACCESS_KEY_ID;
-    delete process.env.AWS_SECRET_ACCESS_KEY;
-    delete process.env.AWS_SESSION_TOKEN;
-    delete process.env.AWS_BEARER_TOKEN_BEDROCK;
-    delete process.env.BEDROCK_AWS_ACCESS_KEY_ID;
-    delete process.env.BEDROCK_AWS_SECRET_ACCESS_KEY;
-    delete process.env.BEDROCK_AWS_REGION;
+  test("the keyless local provider needs no credential before the model", () => {
+    process.env.OPENWIKI_PROVIDER = "lmstudio";
+    delete process.env.LMSTUDIO_API_KEY;
     delete process.env.OPENWIKI_MODEL_ID;
 
-    expect(getInitialStep(null, "bedrock")).toBe("model");
+    expect(getInitialStep(null, "lmstudio")).toBe("model");
   });
 
-  test("bedrock routes incomplete legacy credentials to the repair gate", () => {
-    process.env.OPENWIKI_PROVIDER = "bedrock";
-    process.env.BEDROCK_AWS_ACCESS_KEY_ID = "partial-access";
-    delete process.env.BEDROCK_AWS_SECRET_ACCESS_KEY;
-    process.env.AWS_REGION = "us-east-1";
-    process.env.OPENWIKI_MODEL_ID = "anthropic.claude-sonnet-5";
+  test("a catalog provider routes to its key prompt when the key is missing", () => {
+    process.env.OPENWIKI_PROVIDER = "deepseek";
+    delete process.env.DEEPSEEK_API_KEY;
+    process.env.OPENWIKI_MODEL_ID = "deepseek-v4-pro";
     process.env.LANGSMITH_API_KEY = "lsv2_placeholder";
 
-    expect(getInitialStep(null, "bedrock")).toBe("region");
+    expect(getInitialStep(null, "deepseek")).toBe("api-key");
   });
 
-  test("bedrock routes incomplete standard credentials to the repair gate", () => {
-    process.env.OPENWIKI_PROVIDER = "bedrock";
-    delete process.env.BEDROCK_AWS_ACCESS_KEY_ID;
-    delete process.env.BEDROCK_AWS_SECRET_ACCESS_KEY;
-    process.env.AWS_ACCESS_KEY_ID = "partial-access";
-    delete process.env.AWS_SECRET_ACCESS_KEY;
-    process.env.AWS_REGION = "us-east-1";
-    process.env.OPENWIKI_MODEL_ID = "anthropic.claude-sonnet-5";
+  test("the custom gateway routes to base-url once its key is present", () => {
+    process.env.OPENWIKI_PROVIDER = "openai-compatible";
+    process.env.OPENAI_COMPATIBLE_API_KEY = "gateway-key";
+    delete process.env.OPENAI_COMPATIBLE_BASE_URL;
+    process.env.OPENWIKI_MODEL_ID = "gateway-model";
     process.env.LANGSMITH_API_KEY = "lsv2_placeholder";
 
-    expect(getInitialStep(null, "bedrock")).toBe("region");
+    expect(getInitialStep(null, "openai-compatible")).toBe("base-url");
   });
 });
 
@@ -331,11 +313,15 @@ describe("nextSetupStep", () => {
     expect(nextSetupStep("api-key", "openai", "code", false)).toBe("model");
   });
 
-  test("moves from bedrock provider selection directly to region", () => {
-    delete process.env.BEDROCK_AWS_ACCESS_KEY_ID;
-    delete process.env.BEDROCK_AWS_SECRET_ACCESS_KEY;
+  test("moves from the custom gateway's key prompt to its base URL", () => {
+    delete process.env.OPENAI_COMPATIBLE_BASE_URL;
 
-    expect(nextSetupStep("provider", "bedrock", "code", false)).toBe("region");
+    expect(nextSetupStep("api-key", "openai-compatible", "code", false)).toBe(
+      "base-url",
+    );
+    expect(nextSetupStep("base-url", "openai-compatible", "code", false)).toBe(
+      "model",
+    );
   });
 
   test("no-op at the end and for null", () => {

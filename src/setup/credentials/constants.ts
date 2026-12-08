@@ -10,7 +10,6 @@ import {
   openWikiLocalWikiDisplayPath,
 } from "../../config/openwiki-home.js";
 import type { OpenWikiRunMode } from "../../cli/commands.js";
-import type { OpenAICompatibleAuthMode } from "../../config/constants.js";
 import type { LangSmithRegion } from "../../connectors/sources/langsmith/setup.js";
 import type {
   OnboardingMode,
@@ -71,14 +70,6 @@ export const RUN_MODE_OPTIONS = [
   description: string;
   id: OpenWikiRunMode;
   name: string;
-}[];
-
-export const OPENAI_COMPATIBLE_AUTH_OPTIONS = [
-  { id: "api-key", label: "API key" },
-  { id: "entra-id", label: "Microsoft Entra ID" },
-] as const satisfies readonly {
-  id: OpenAICompatibleAuthMode;
-  label: string;
 }[];
 
 export const LANGSMITH_REGION_OPTIONS = [
@@ -263,6 +254,9 @@ export const SOURCE_CONTINUE_OPTIONS = [
 ] as const;
 export const FINAL_OPTIONS = ["Run ingestion now", "Run later"] as const;
 export const CODE_REPO_OPTIONS = ["Confirm and continue", "Edit path"] as const;
+
+/** Rows rendered at once by the filterable provider/model lists. */
+export const SETUP_LIST_WINDOW_SIZE = 10;
 
 /**
  * Progress glyph per status: a check for done, an arrow for the active row, a

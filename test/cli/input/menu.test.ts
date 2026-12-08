@@ -195,7 +195,7 @@ describe("getReasoningEffortMenuOptions", () => {
       { effort: "low", kind: "effort", label: "low" },
       { effort: "high", kind: "effort", label: "high" },
     ]);
-    expect(getReasoningEffortMenuOptions("openai", "gpt-5.5")).toEqual([]);
+    expect(getReasoningEffortMenuOptions("openai", "gpt-4-turbo")).toEqual([]);
   });
 
   test("finds the existing effort or falls back to provider default", () => {
@@ -203,7 +203,7 @@ describe("getReasoningEffortMenuOptions", () => {
       getCurrentReasoningEffortOptionIndex("openai", "gpt-5.6-terra", "xhigh"),
     ).toBe(5);
     expect(
-      getCurrentReasoningEffortOptionIndex("openai", "gpt-5.5", "high"),
+      getCurrentReasoningEffortOptionIndex("openai", "gpt-4-turbo", "high"),
     ).toBe(0);
   });
 });

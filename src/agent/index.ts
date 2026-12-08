@@ -2,13 +2,8 @@ import { createHash } from "node:crypto";
 import { chmod, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { scheduler } from "node:timers/promises";
-import { AnthropicVertex } from "@anthropic-ai/vertex-sdk";
-import { ChatAnthropic } from "@langchain/anthropic";
-import { ChatBedrockConverse } from "@langchain/aws";
-import { ChatGoogle } from "@langchain/google/node";
 import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 import { ChatOpenAI } from "@langchain/openai";
-import { ChatOpenRouter } from "@langchain/openrouter";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import type { Event as ProtocolEvent } from "@langchain/protocol";
 import {
@@ -21,12 +16,12 @@ import {
   DEBUG_ENV_KEYS,
   loadOpenWikiEnv,
   openWikiEnvDir,
-  saveOpenWikiEnv,
 } from "../config/env.js";
 import { isFileNotFoundError } from "../platform/fs-errors.js";
 import {
+  isSecretLikeKey,
+  PROVIDER_API_KEY_ENV_KEYS,
   sanitizeDiagnosticText,
-  SECRET_KEY_PATTERN_SOURCE,
 } from "../platform/diagnostics.js";
 import {
   openWikiHomeDisplayPath,
@@ -44,17 +39,6 @@ import {
   createWikiTranslationMiddleware,
   resolveTranslationPlan,
 } from "./translation-middleware.js";
-import {
-  CODEX_ORIGINATOR,
-  CODEX_RESPONSES_BASE_URL,
-  codexTokensToEnv,
-  createCodexFetch,
-  isChatGptTokenExpired,
-  readCodexTokensFromEnv,
-  refreshChatGptTokens,
-} from "./openai-chatgpt-oauth.js";
-import { createBobFetch } from "./bob.js";
-import { createEntraTokenProvider } from "./entra-auth.js";
 import { createSystemPrompt, createUserPrompt } from "./prompt.js";
 import { syncBundledSkills } from "./skills.js";
 import {
@@ -63,14 +47,6 @@ import {
   createAgentBackend,
 } from "./agent-backend.js";
 import { runNativeRepositoryGeneration } from "./repository-runner.js";
-import {
-  createVertexAuthFetch,
-  resolveVertexSurface,
-  stripPublisherPath,
-  toVertexPublisherModel,
-  vertexOpenAIBaseUrl,
-  withAnthropicAuthEnvNeutralized,
-} from "./vertex-surface.js";
 import type {
   OpenWikiCommand,
   OpenWikiOutputMode,
@@ -80,75 +56,39 @@ import type {
   RunContext,
 } from "./types.js";
 import {
-  ANTHROPIC_BASE_URL_ENV_KEY,
-  BASETEN_BASE_URL_ENV_KEY,
-  BEDROCK_AWS_ACCESS_KEY_ID_ENV_KEY,
-  BEDROCK_AWS_REGION_ENV_KEY,
-  BEDROCK_AWS_SECRET_ACCESS_KEY_ENV_KEY,
-  BEDROCK_AWS_SESSION_TOKEN_ENV_KEY,
-  COPILOT_BASE_URL_ENV_KEY,
-  DEFAULT_ANTHROPIC_MAX_OUTPUT_TOKENS,
   getDefaultModelId,
   getMissingProviderEnvKey,
   getProviderApiKeyEnvKey,
   getProviderBaseUrlEnvKey,
+  getProviderBaseUrlWarnings,
+  getProviderConfig,
   getProviderCredentialHint,
   getProviderLabel,
-  getProviderBaseUrlWarnings,
-  getProviderFixedModel,
   getProviderModelOptions,
-  FIREWORKS_BASE_URL_ENV_KEY,
-  getProviderRegionEnvKeys,
-  MISTRAL_BASE_URL_ENV_KEY,
-  getProviderSecretKeyEnvKey,
   getProvidersForKnownModelId,
   isModelIdForOtherProvider,
-  DEFAULT_VERTEX_LOCATION,
-  GOOGLE_CLOUD_PROJECT_ENV_KEY,
   isValidModelId,
   normalizeModelId,
-  NVIDIA_BASE_URL_ENV_KEY,
-  OPENAI_BASE_URL_ENV_KEY,
-  OPENAI_COMPATIBLE_AUTH_ENV_KEY,
-  OPENAI_COMPATIBLE_BASE_URL_ENV_KEY,
-  OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY,
   OPENAI_COMPATIBLE_STREAMING_ENV_KEY,
-  OPENROUTER_API_KEY_ENV_KEY,
-  OPENROUTER_BASE_URL,
-  OPENROUTER_BASE_URL_ENV_KEY,
   OPENWIKI_MAX_OUTPUT_TOKENS_ENV_KEY,
   OPENWIKI_MODEL_ID_ENV_KEY,
   OPENWIKI_OPENROUTER_MAX_TOKENS_ENV_KEY,
   OPENWIKI_PROVIDER_ENV_KEY,
   OPENWIKI_PROVIDER_RETRY_ATTEMPTS_ENV_KEY,
-  OPENWIKI_STREAM_IDLE_TIMEOUT_ENV_KEY,
+  providerRequiresApiKey,
   providerRequiresBaseUrl,
-  providerRequiresRegion,
-  providerRequiresSecretKey,
-  providerUsesAwsSdkCredentials,
-  providerUsesEntraId,
-  providerUsesExternalCliAuth,
   providerUsesResponsesApi,
   providerUsesStreaming,
   resolveConfiguredMaxOutputTokens,
   resolveConfiguredProvider,
   resolveOpenAiCompatibleStreamMessages,
-  resolveOpenAICompatibleEntraScope,
-  resolveOpenRouterMaxTokens,
   resolveOpenRouterProviderOnly,
-  resolveProviderBaseUrl,
-  resolveProviderLocation,
-  resolveProviderRegion,
   resolvePageConcurrency,
+  resolveProviderBaseUrl,
   resolveProviderRetryAttempts,
-  resolveStreamIdleTimeoutForProvider,
   type OpenWikiProvider,
 } from "../config/constants.js";
 import { resolveReasoningConfig } from "../config/reasoning.js";
-import {
-  resolveExternalCliCredential,
-  validateExternalCliCredential,
-} from "../auth/external-cli-auth.js";
 import {
   createOpenWikiContentSnapshot,
   createRunContext,
@@ -193,56 +133,46 @@ export async function runOpenWikiAgent(
     outputMode === "repository" && (command === "init" || command === "update");
 
   if (isRepositoryGeneration) {
-    const debugFetchCapture = installOpenRouterDebugFetch(options);
-    try {
-      const config = await resolveRunConfig(options, (resolved) => {
-        telemetryContext.provider = resolved;
-      });
-      debugFetchCapture.setRetryAttempts(config.providerRetryAttempts);
-      const model = inStageSync(
-        "build",
-        () =>
-          createModel(
-            config.provider,
-            config.modelId,
-            config.providerRetryAttempts,
-            config.maxOutputTokens,
-            config.streamIdleTimeout,
-          ),
-        { errorClass: "build_error", errorDetail: "model" },
-      );
-      const generation = await inStage(
-        "run",
-        () =>
-          runNativeRepositoryGeneration({
-            root: runtimeCwd,
-            mode: command,
-            language: options.language,
-            force: Boolean(options.userMessage?.trim()),
-            planningContext: options.userMessage,
-            modelId: config.modelId,
-            model,
-            pageConcurrency: config.pageConcurrency,
-            onEvent: options.onEvent,
-          }),
-        { errorClass: "agent_error" },
-      );
+    const config = await resolveRunConfig(options, (resolved) => {
+      telemetryContext.provider = resolved;
+    });
+    const model = inStageSync(
+      "build",
+      () =>
+        createModel(
+          config.provider,
+          config.modelId,
+          config.providerRetryAttempts,
+          config.maxOutputTokens,
+        ),
+      { errorClass: "build_error", errorDetail: "model" },
+    );
+    const generation = await inStage(
+      "run",
+      () =>
+        runNativeRepositoryGeneration({
+          root: runtimeCwd,
+          mode: command,
+          language: options.language,
+          force: Boolean(options.userMessage?.trim()),
+          planningContext: options.userMessage,
+          modelId: config.modelId,
+          model,
+          pageConcurrency: config.pageConcurrency,
+          onEvent: options.onEvent,
+        }),
+      { errorClass: "agent_error" },
+    );
 
-      if (generation.skipped) {
-        telemetryContext.outcome = "noop";
-      }
-
-      return {
-        command,
-        model: config.modelId,
-        ...(generation.skipped ? { skipped: true } : {}),
-      };
-    } catch (error) {
-      attachOpenRouterDebugInfo(error, debugFetchCapture.getLastFailure());
-      throw error;
-    } finally {
-      debugFetchCapture.restore();
+    if (generation.skipped) {
+      telemetryContext.outcome = "noop";
     }
+
+    return {
+      command,
+      model: config.modelId,
+      ...(generation.skipped ? { skipped: true } : {}),
+    };
   }
 
   const openWikiIgnore =
@@ -254,40 +184,25 @@ export async function runOpenWikiAgent(
     `openwikiignore.patterns=${openWikiIgnore.patterns.length}`,
   );
 
-  const debugFetchCapture = installOpenRouterDebugFetch(options);
+  // Published onto the shared context the instant the provider is resolved, so a
+  // failure later in the run still attributes the provider. It stays undefined
+  // only if the very first resolution step throws. The single telemetry boundary
+  // (withRunTelemetry) reads this context to record the run.
+  const config = await resolveRunConfig(options, (resolved) => {
+    telemetryContext.provider = resolved;
+  });
 
-  try {
-    // Published onto the shared context the instant the provider is resolved, so a
-    // failure later in the run still attributes the provider. It stays undefined
-    // only if the very first resolution step throws. The single telemetry boundary
-    // (withRunTelemetry) reads this context to record the run.
-    const config = await resolveRunConfig(options, (resolved) => {
-      telemetryContext.provider = resolved;
-    });
-    debugFetchCapture.setRetryAttempts(config.providerRetryAttempts);
-
-    return await runOpenWikiAgentCore(
-      command,
-      runtimeCwd,
-      options,
-      config.provider,
-      config.modelId,
-      config.providerRetryAttempts,
-      config.maxOutputTokens,
-      config.streamIdleTimeout,
-      openWikiIgnore,
-      runTimestamp,
-    );
-  } catch (error) {
-    // Enrich the error for the CLI's debug/auth UI, then rethrow. The telemetry
-    // record is owned by withRunTelemetry, which reads the stage/class tags this
-    // error already carries.
-    attachOpenRouterDebugInfo(error, debugFetchCapture.getLastFailure());
-
-    throw error;
-  } finally {
-    debugFetchCapture.restore();
-  }
+  return await runOpenWikiAgentCore(
+    command,
+    runtimeCwd,
+    options,
+    config.provider,
+    config.modelId,
+    config.providerRetryAttempts,
+    config.maxOutputTokens,
+    openWikiIgnore,
+    runTimestamp,
+  );
 }
 
 /**
@@ -306,7 +221,6 @@ async function resolveRunConfig(
   providerRetryAttempts: number;
   pageConcurrency: number;
   maxOutputTokens: number | undefined;
-  streamIdleTimeout: number | undefined;
 }> {
   try {
     const provider = resolveConfiguredProvider();
@@ -320,27 +234,9 @@ async function resolveRunConfig(
         `provider.baseUrl=${formatUrlDebugValue(providerBaseUrl)}`,
       );
     }
-    await resolveExternalCliCredential(provider);
-    const providerApiKey = getProviderApiKey(provider);
-    if (providerUsesExternalCliAuth(provider) && providerApiKey) {
-      validateExternalCliCredential(provider, providerApiKey);
-    }
     ensureProviderCredentials(provider);
-    emitDebug(
-      options,
-      providerUsesAwsSdkCredentials(provider)
-        ? `credentials=${provider} delegated-to-aws-sdk`
-        : `credentials=${provider} present`,
-    );
+    emitDebug(options, `credentials=${provider} present`);
     ensureProviderBaseUrl(provider);
-    ensureProviderSecretKey(provider);
-    ensureProviderRegion(provider);
-
-    if (provider === "openai-chatgpt") {
-      // Refresh before the model is built, so `createModel` stays synchronous.
-      await ensureFreshChatGptTokens();
-      emitDebug(options, "chatgpt.token=fresh");
-    }
 
     const modelId = resolveModelId(options, provider);
     emitDebug(options, `model=${modelId}`);
@@ -374,19 +270,12 @@ async function resolveRunConfig(
       options,
       `model.maxOutputTokens=${maxOutputTokens ?? "provider-default"}`,
     );
-    const streamIdleTimeout = resolveStreamIdleTimeoutForProvider(provider);
-    emitDebug(
-      options,
-      `model.streamIdleTimeout=${streamIdleTimeout ?? "provider-default"}`,
-    );
-
     return {
       provider,
       modelId,
       providerRetryAttempts,
       pageConcurrency,
       maxOutputTokens,
-      streamIdleTimeout,
     };
   } catch (error) {
     tagErrorStage(error, "config");
@@ -586,7 +475,6 @@ async function runOpenWikiAgentCore(
   modelId: string,
   providerRetryAttempts: number,
   maxOutputTokens: number | undefined,
-  streamIdleTimeout: number | undefined,
   openWikiIgnore: OpenWikiIgnore,
   runTimestamp: string,
 ): Promise<OpenWikiRunResult> {
@@ -609,13 +497,7 @@ async function runOpenWikiAgentCore(
   const model = inStageSync(
     "build",
     () =>
-      createModel(
-        provider,
-        modelId,
-        providerRetryAttempts,
-        maxOutputTokens,
-        streamIdleTimeout,
-      ),
+      createModel(provider, modelId, providerRetryAttempts, maxOutputTokens),
     { errorClass: "build_error", errorDetail: "model" },
   );
   emitDebug(options, `model.provider=${provider}`);
@@ -1029,45 +911,10 @@ function ensureProviderBaseUrl(provider: OpenWikiProvider): void {
   }
 }
 
-function ensureProviderSecretKey(provider: OpenWikiProvider): void {
-  if (!providerRequiresSecretKey(provider)) {
-    return;
-  }
-
-  const secretKeyEnvKey = getProviderSecretKeyEnvKey(provider);
-
-  if (secretKeyEnvKey && !process.env[secretKeyEnvKey]) {
-    throw new Error(
-      `${secretKeyEnvKey} is required to run OpenWiki with ${getProviderLabel(provider)}.`,
-    );
-  }
-}
-
-function ensureProviderRegion(provider: OpenWikiProvider): void {
-  if (!providerRequiresRegion(provider)) {
-    return;
-  }
-
-  if (!resolveProviderRegion(provider)) {
-    const regionEnvKeys = getProviderRegionEnvKeys(provider);
-    const regionRequirement =
-      regionEnvKeys.length > 0 ? regionEnvKeys.join(", ") : "region";
-
-    throw new Error(
-      `One of ${regionRequirement} is required to run OpenWiki with ${getProviderLabel(provider)}.`,
-    );
-  }
-}
-
 export function resolveModelId(
   options: OpenWikiRunOptions,
   provider: OpenWikiProvider,
 ): string {
-  const fixedModel = getProviderFixedModel(provider);
-  if (fixedModel) {
-    return fixedModel;
-  }
-
   const configuredModelId =
     options.modelId ?? process.env[OPENWIKI_MODEL_ID_ENV_KEY];
 
@@ -1121,6 +968,11 @@ function warnOnProviderModelMismatch(
   process.stderr.write(`${message}\n`);
 }
 
+// OpenRouter attribution headers, sent so OpenWiki's traffic is identifiable in
+// OpenRouter's provider dashboards.
+const OPENWIKI_SITE_URL = "https://github.com/langchain-ai/openwiki";
+const OPENWIKI_SITE_NAME = "OpenWiki";
+
 export function createModel(
   provider: OpenWikiProvider,
   modelId: string,
@@ -1128,6 +980,10 @@ export function createModel(
   maxOutputTokens?: number,
   streamIdleTimeout?: number,
 ) {
+  // Kept for call-site compatibility: the OpenAI transport exposes no separate
+  // stream idle-timeout knob.
+  void streamIdleTimeout;
+
   if (provider === "mistral") {
     if (!getProviderApiKey(provider)?.trim()) {
       throw new Error("MISTRAL_API_KEY is required for the Mistral provider.");
@@ -1139,30 +995,21 @@ export function createModel(
     }
   }
 
-  const retryOptions = { maxRetries: providerRetryAttempts };
+  const providerConfig = getProviderConfig(provider);
+  // Everything except first-party OpenAI is reached through an
+  // OpenAI-compatible gateway, which needs the request normalizer, non-strict
+  // tool calling and the gateway-safe streaming defaults.
+  const compatibleGateway =
+    provider === "openai-compatible" ||
+    providerConfig.compatibleGateway === true;
+  const useResponsesApi = providerUsesResponsesApi(provider, modelId);
   const configuredMaxOutputTokens =
     maxOutputTokens ?? resolveConfiguredMaxOutputTokens(provider);
-  const maxTokensOptions =
-    configuredMaxOutputTokens === undefined
-      ? {}
-      : { maxTokens: configuredMaxOutputTokens };
-  const googleMaxOutputTokensOptions =
-    configuredMaxOutputTokens === undefined
-      ? {}
-      : { maxOutputTokens: configuredMaxOutputTokens };
-  const streamIdleTimeoutOptions =
-    streamIdleTimeout === undefined ? {} : { streamIdleTimeout };
-  const chatOpenAiUsesResponsesApi = providerUsesResponsesApi(
-    provider,
-    modelId,
-  );
   const reasoningConfig = resolveReasoningConfig(
     provider,
     modelId,
     process.env,
-    {
-      useResponsesApi: chatOpenAiUsesResponsesApi,
-    },
+    { useResponsesApi },
   );
 
   // GPT-5.6 supports `max` before some OpenAI SDK type unions include it. The
@@ -1172,188 +1019,62 @@ export function createModel(
     reasoningConfig?.transport === "responses-reasoning"
       ? { reasoning: { effort: reasoningConfig.effort as never } }
       : {};
-  const chatCompletionsReasoningOptions =
-    reasoningConfig?.transport === "chat-completions-reasoning-effort"
-      ? { modelKwargs: { reasoning_effort: reasoningConfig.effort } }
-      : {};
-  const geminiThinkingLevelOptions =
-    reasoningConfig?.transport === "gemini-thinking-level"
-      ? { thinkingLevel: reasoningConfig.effort }
-      : {};
-
-  if (provider === "gemini") {
-    return new ChatGoogle({
-      apiKey: getProviderApiKey(provider),
-      model: modelId,
-      platformType: "gai",
-      // Gemini 3.x thought-signature round-trip; see the constant's comment.
-      ...GEMINI_THOUGHT_SIGNATURE_OPTIONS,
-      ...geminiThinkingLevelOptions,
-      ...googleMaxOutputTokensOptions,
-      ...retryOptions,
-    });
-  }
-
-  if (provider === "gemini-enterprise") {
-    const projectId = process.env[GOOGLE_CLOUD_PROJECT_ENV_KEY];
-
-    if (!projectId) {
-      throw new Error(
-        `${GOOGLE_CLOUD_PROJECT_ENV_KEY} is required for the gemini-enterprise provider.`,
-      );
-    }
-
-    // resolveProviderLocation prefers GOOGLE_CLOUD_LOCATION, else the
-    // provider's defaultLocation ("global"), so this is always a string.
-    const location =
-      resolveProviderLocation(provider) ?? DEFAULT_VERTEX_LOCATION;
-
-    return createGeminiEnterpriseModel(
-      modelId,
-      projectId,
-      location,
-      retryOptions,
-      configuredMaxOutputTokens,
-    );
-  }
-
-  if (provider === "anthropic") {
-    const baseURL = resolveProviderBaseUrl(provider);
-    const maxTokens = resolveAnthropicMaxOutputTokens(
-      modelId,
-      configuredMaxOutputTokens,
-    );
-
-    return new ChatAnthropic(modelId, {
-      apiKey: getProviderApiKey(provider),
-      ...(baseURL ? { anthropicApiUrl: baseURL } : {}),
-      ...(maxTokens !== undefined ? { maxTokens } : {}),
-      // The Anthropic SDK rejects non-streaming requests whose max_tokens
-      // implies more than 10 minutes (above ~21,333 tokens) before sending
-      // them, which caps OPENWIKI_MAX_OUTPUT_TOKENS well below the models'
-      // real output limits (issue #1046). Streaming has no such guard, and
-      // ChatAnthropic still returns one aggregated message from `.invoke()`.
-      streaming: true,
-      ...retryOptions,
-    });
-  }
-
-  if (provider === "openai-chatgpt") {
-    // Already refreshed by `ensureFreshChatGptTokens()` before the run started.
-    const tokens = readCodexTokensFromEnv();
-
-    if (!tokens) {
-      throw new Error(CHATGPT_LOGIN_INCOMPLETE_MESSAGE);
-    }
-
-    // Reuse LangChain's existing ChatOpenAI Responses-API integration (correct
-    // tool-calling + SSE parsing for DeepAgents) pointed at the Codex backend:
-    // - useResponsesApi routes to POST {baseURL}/responses
-    // - zdrEnabled forces `store: false`, which the Codex backend requires
-    // - defaultHeaders carry the account id / originator / beta header
-    return new ChatOpenAI({
-      apiKey: tokens.access,
-      model: modelId,
-      useResponsesApi: true,
-      zdrEnabled: true,
-      // The Codex backend rejects non-streaming requests
-      // ("Stream must be set to true"), so force the streaming transport for
-      // every generation — including the non-streaming `.invoke()` calls
-      // DeepAgents' agent node issues internally.
-      streaming: true,
-      ...maxTokensOptions,
-      ...responsesReasoningOptions,
-      ...retryOptions,
-      configuration: {
-        baseURL: CODEX_RESPONSES_BASE_URL,
-        defaultHeaders: {
-          "chatgpt-account-id": tokens.accountId,
-          originator: CODEX_ORIGINATOR,
-          "OpenAI-Beta": "responses=experimental",
-        },
-        fetch: createCodexFetch(modelId),
-      },
-    });
-  }
-
-  if (provider === "openrouter") {
-    const providerOnly = resolveOpenRouterProviderOnly();
-    const legacyMaxTokens = resolveOpenRouterMaxTokens();
-    const effectiveMaxTokens = legacyMaxTokens ?? configuredMaxOutputTokens;
-
-    return new ChatOpenRouter({
-      apiKey: process.env[OPENROUTER_API_KEY_ENV_KEY],
-      baseURL: resolveProviderBaseUrl(provider),
-      model: modelId,
-      ...(effectiveMaxTokens !== undefined
-        ? { maxTokens: effectiveMaxTokens }
-        : {}),
-      provider: providerOnly ? { only: providerOnly } : undefined,
-      siteName: "OpenWiki",
-      ...retryOptions,
-    });
-  }
-
-  if (provider === "bedrock") {
-    return new ChatBedrockConverse({
-      model: modelId,
-      region: resolveProviderRegion(provider),
-      ...maxTokensOptions,
-      ...streamIdleTimeoutOptions,
-      ...retryOptions,
-    });
-  }
-
-  const baseURL = resolveProviderBaseUrl(provider);
-  const configuration =
-    provider === "openai-compatible" && !chatOpenAiUsesResponsesApi
+  const providerOnly =
+    provider === "openrouter" ? resolveOpenRouterProviderOnly() : undefined;
+  const modelKwargs = {
+    ...(reasoningConfig?.transport === "chat-completions-reasoning-effort"
+      ? { reasoning_effort: reasoningConfig.effort }
+      : {}),
+    ...(providerOnly ? { provider: { only: providerOnly } } : {}),
+  };
+  const defaultHeaders = {
+    ...providerConfig.defaultHeaders,
+    ...(provider === "openrouter"
       ? {
-          ...(baseURL ? { baseURL } : {}),
-          fetch: createOpenAiCompatibleFetch(),
+          "HTTP-Referer": OPENWIKI_SITE_URL,
+          "X-Title": OPENWIKI_SITE_NAME,
         }
-      : baseURL
-        ? {
-            baseURL,
-          }
-        : undefined;
-
-  if (provider === "bob") {
-    return new ChatOpenAI({
-      // Placeholder silences the ChatOpenAI constructor's "missing apiKey"
-      // check; the real key is injected via the custom fetch wrapper below.
-      apiKey: "bob-placeholder",
-      configuration: {
-        baseURL: baseURL ?? "https://api.us-east.bob.ibm.com/inference/v1",
-        fetch: createBobFetch(),
-      },
-      model: modelId,
-      ...maxTokensOptions,
-      ...(providerUsesStreaming(provider) ? { streaming: true } : {}),
-      ...retryOptions,
-    });
-  }
+      : {}),
+  };
+  const baseURL = resolveProviderBaseUrl(provider);
 
   return new ChatOpenAI({
-    apiKey: providerUsesEntraId(provider)
-      ? createEntraTokenProvider(baseURL, resolveOpenAICompatibleEntraScope())
-      : getProviderApiKey(provider),
-    configuration,
+    // A keyless local gateway still needs a non-empty key to satisfy the
+    // constructor's check; the endpoint ignores it.
+    apiKey: providerRequiresApiKey(provider)
+      ? getProviderApiKey(provider)
+      : (getProviderApiKey(provider) ?? "local"),
     model: modelId,
-    useResponsesApi: chatOpenAiUsesResponsesApi,
+    useResponsesApi,
     // OpenAI-compatible gateways may treat omitted strict mode differently.
     // These tools use optional fields, so preserve their non-strict semantics.
-    ...(provider === "openai-compatible"
-      ? { supportsStrictToolCalling: false }
-      : {}),
-    ...maxTokensOptions,
+    supportsStrictToolCalling: !compatibleGateway,
+    ...(configuredMaxOutputTokens === undefined
+      ? {}
+      : { maxTokens: configuredMaxOutputTokens }),
     ...responsesReasoningOptions,
-    ...chatCompletionsReasoningOptions,
-    // Some gateways only serve the streaming transport; see
-    // resolveOpenAiCompatibleStreaming for the full rationale. Spread rather
-    // than assigning a boolean: `streaming: false` is not the same as omitting
-    // the key, because LangChain turns it into `disableStreaming`.
-    ...(providerUsesStreaming(provider) ? { streaming: true } : {}),
-    ...retryOptions,
+    ...(Object.keys(modelKwargs).length > 0 ? { modelKwargs } : {}),
+    ...(compatibleGateway
+      ? {
+          streamUsage: false,
+          // Some gateways only serve the streaming transport; see
+          // resolveOpenAiCompatibleStreaming for the full rationale. Spread
+          // rather than assigning a boolean: `streaming: false` is not the same
+          // as omitting the key, because LangChain turns it into
+          // `disableStreaming`.
+          ...(providerUsesStreaming(provider) ? { streaming: true } : {}),
+        }
+      : {}),
+    maxRetries: providerRetryAttempts,
+    configuration: {
+      ...(baseURL ? { baseURL } : {}),
+      ...(Object.keys(defaultHeaders).length > 0 ? { defaultHeaders } : {}),
+      // The normalizer only rewrites /chat/completions bodies, so the Responses
+      // transport does not need it.
+      ...(compatibleGateway && !useResponsesApi
+        ? { fetch: createOpenAiCompatibleFetch() }
+        : {}),
+    },
   });
 }
 
@@ -1363,6 +1084,32 @@ function createOpenAiCompatibleFetch(): typeof fetch {
       input,
       normalizeOpenAiCompatibleChatCompletionsInit(input, init) ?? init,
     );
+}
+
+function getFetchInputUrl(input: Parameters<typeof fetch>[0]): string | null {
+  if (typeof input === "string") {
+    return input;
+  }
+
+  if (input instanceof URL) {
+    return input.toString();
+  }
+
+  return "url" in input && typeof input.url === "string" ? input.url : null;
+}
+
+function parseJsonRecord(value: string | null): Record<string, unknown> | null {
+  if (value === null) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(value) as unknown;
+
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 function normalizeOpenAiCompatibleChatCompletionsInit(
@@ -1465,188 +1212,10 @@ function isOpenAiCompatibleTextContentBlock(
   );
 }
 
-const CHATGPT_LOGIN_INCOMPLETE_MESSAGE =
-  "ChatGPT login is incomplete. Run `openwiki code --init` or `openwiki personal --init` to sign in with your ChatGPT account.";
-
-/**
- * Refreshes the persisted ChatGPT OAuth tokens once at startup when they are
- * expired/near-expiry, writing the rotated tokens back to `~/.openwiki/.env`
- * (which also updates `process.env`, so `createModel` can stay synchronous).
- * This is a short-lived CLI process, so a single refresh-at-startup is enough:
- * there is no background refresh loop.
- */
-async function ensureFreshChatGptTokens(): Promise<void> {
-  const tokens = readCodexTokensFromEnv();
-
-  if (!tokens) {
-    throw new Error(CHATGPT_LOGIN_INCOMPLETE_MESSAGE);
-  }
-
-  if (!isChatGptTokenExpired(tokens.expiresAtMs)) {
-    return;
-  }
-
-  await saveOpenWikiEnv(
-    codexTokensToEnv(await refreshChatGptTokens(tokens.refresh)),
-  );
-}
-
 function getProviderApiKey(provider: OpenWikiProvider): string | undefined {
   const apiKeyEnvKey = getProviderApiKeyEnvKey(provider);
 
   return apiKeyEnvKey ? process.env[apiKeyEnvKey] : undefined;
-}
-
-// Placeholder OpenAI API key for the Vertex MaaS surface; overwritten per
-// request by the auth fetch's Authorization header (see createVertexAuthFetch).
-const VERTEX_ADC_PLACEHOLDER_KEY = "vertex-adc";
-
-// Gemini 3.x rejects multi-turn tool calls whose function-call parts lack their
-// `thoughtSignature`. LangChain's streaming aggregator (core stream.js)
-// unconditionally re-emits the message as v1 standard content blocks, which drop
-// that provider-specific signature — so the next turn 400s ("Function call is
-// missing a thought_signature"). Disabling streaming routes the call through
-// invoke()/generate, which honors outputVersion: "v0" and preserves the raw
-// Gemini content parts (signature intact) that the v0 converter round-trips
-// correctly. Both ChatGoogle surfaces (AI Studio `gemini` and enterprise Gemini)
-// must apply this in lockstep, so it lives in one place.
-const GEMINI_THOUGHT_SIGNATURE_OPTIONS = {
-  disableStreaming: true,
-  outputVersion: "v0",
-} as const;
-
-/**
- * Chooses the Anthropic request limit without imposing a modern limit on older
- * or custom Claude models that may expose a smaller output window.
- *
- * LangChain 1.5.1 falls back to 4,096 tokens for model IDs it does not know,
- * including OpenWiki's current Claude 4/5 aliases. OpenWiki raises that default
- * to 16,384 only for modern Claude families. An explicit provider-neutral
- * setting always wins, including for custom model IDs.
- *
- * @param modelId - Direct or Vertex publisher-qualified Anthropic model ID.
- * @param configuredMaxOutputTokens - Explicit OpenWiki setting, when present.
- * @returns The explicit limit, modern-Claude default, or `undefined`.
- */
-function resolveAnthropicMaxOutputTokens(
-  modelId: string,
-  configuredMaxOutputTokens: number | undefined,
-): number | undefined {
-  if (configuredMaxOutputTokens !== undefined) {
-    return configuredMaxOutputTokens;
-  }
-
-  const normalizedModelId = stripPublisherPath(modelId);
-
-  return /^claude-(?:haiku|sonnet|opus)-(?:4|5)(?:[-.@]|$)/u.test(
-    normalizedModelId,
-  )
-    ? DEFAULT_ANTHROPIC_MAX_OUTPUT_TOKENS
-    : undefined;
-}
-
-/**
- * Builds the right LangChain chat model for a Gemini Enterprise (Vertex AI)
- * model ID. Vertex Model Garden serves different model families over different
- * API surfaces (native Gemini, Anthropic rawPredict, OpenAI-compatible MaaS),
- * each needing a different client. Auth is uniform (ADC + project + region);
- * only the transport differs, keyed off the model ID via resolveVertexSurface.
- */
-function createGeminiEnterpriseModel(
-  modelId: string,
-  projectId: string,
-  location: string,
-  retryOptions: { maxRetries: number },
-  maxOutputTokens?: number,
-) {
-  const maxTokensOptions =
-    maxOutputTokens === undefined ? {} : { maxTokens: maxOutputTokens };
-  const googleMaxOutputTokensOptions =
-    maxOutputTokens === undefined ? {} : { maxOutputTokens };
-
-  switch (resolveVertexSurface(modelId)) {
-    case "anthropic": {
-      const maxTokens = resolveAnthropicMaxOutputTokens(
-        modelId,
-        maxOutputTokens,
-      );
-
-      // No JS-native Claude-on-Vertex chat model exists; bridge via
-      // ChatAnthropic's `createClient` hook + the Anthropic Vertex SDK, which
-      // authenticates through ADC. Providing `createClient` also removes the
-      // ANTHROPIC_API_KEY requirement. The env is neutralized around the
-      // constructor so a stray ANTHROPIC_API_KEY/ANTHROPIC_AUTH_TOKEN cannot
-      // clobber the Google OAuth token (see withAnthropicAuthEnvNeutralized).
-      //
-      // dangerouslyAllowBrowser: the Anthropic SDK (base of AnthropicVertex)
-      // refuses to construct when it detects `window`/`document`/`navigator` —
-      // its browser-credential-exposure guard. OpenWiki is always a Node CLI/CI
-      // process, but the optional Mermaid validation path installs jsdom DOM
-      // globals process-wide (see src/mermaid/dom-shim.ts), which trips that
-      // guard and aborts the whole run before any docs are generated. ChatAnthropic
-      // passes `dangerouslyAllowBrowser: true` into `createClient`, but this hook
-      // ignores its argument, so the flag is set explicitly here. It is forwarded
-      // to AnthropicVertex only — never the ANTHROPIC_* auth options LangChain
-      // also passes, which would defeat withAnthropicAuthEnvNeutralized.
-      return new ChatAnthropic(stripPublisherPath(modelId), {
-        createClient: () =>
-          withAnthropicAuthEnvNeutralized(
-            () =>
-              new AnthropicVertex({
-                projectId,
-                region: location,
-                dangerouslyAllowBrowser: true,
-              }),
-          ),
-        ...(maxTokens !== undefined ? { maxTokens } : {}),
-        // Same non-streaming max_tokens guard as the direct Anthropic provider
-        // (AnthropicVertex shares the SDK's Messages resource); see #1046.
-        streaming: true,
-        ...retryOptions,
-      });
-    }
-
-    case "openai-maas":
-      // Partner/open-weight models (Llama, Mistral, DeepSeek, Qwen, …) are
-      // reached over Vertex's OpenAI-compatible endpoint. The bearer token is
-      // injected per request by a fetch wrapper (see createVertexAuthFetch);
-      // `apiKey` is a placeholder because that header is overwritten.
-      return new ChatOpenAI({
-        apiKey: VERTEX_ADC_PLACEHOLDER_KEY,
-        configuration: {
-          baseURL: vertexOpenAIBaseUrl(projectId, location),
-          fetch: createVertexAuthFetch(),
-        },
-        model: toVertexPublisherModel(modelId),
-        ...maxTokensOptions,
-        ...retryOptions,
-      });
-
-    default:
-      return new ChatGoogle({
-        // Gemini/Gemma over generateContent wants the bare model ID; normalize a
-        // fully publisher-pathed ID (publishers/google/models/gemini-…) the same
-        // way the anthropic and maas branches normalize theirs.
-        model: stripPublisherPath(modelId),
-        platformType: "gcp",
-        // Gemini 3.x thought-signature round-trip; see the constant's comment.
-        ...GEMINI_THOUGHT_SIGNATURE_OPTIONS,
-        // Force ADC + project auth. The node client resolves
-        // `apiKey ?? GOOGLE_API_KEY`, and when an API key is present it both
-        // sends the X-Goog-Api-Key header and flips to Vertex Express mode — so
-        // a stray GOOGLE_API_KEY in the environment would silently hijack this
-        // enterprise path. An empty string is treated as "no API key"
-        // (hasApiKey() checks `!== ""`), which blocks that fallback.
-        apiKey: "",
-        location,
-        // Pass the project explicitly rather than relying on ambient
-        // process.env, using the `/node` entrypoint where googleAuthOptions is
-        // typed (the default entrypoint types authOptions as `never`).
-        googleAuthOptions: { projectId },
-        ...googleMaxOutputTokensOptions,
-        ...retryOptions,
-      });
-  }
 }
 
 export function parseAgentStreamChunk(chunk: unknown): OpenWikiRunEvent | null {
@@ -2158,605 +1727,13 @@ function describeValueShape(value: unknown): string {
   return typeof value;
 }
 
-type OpenRouterFetchCapture = {
-  clearLastFailure: () => void;
-  getLastFailure: () => OpenRouterFetchFailure | null;
-  restore: () => void;
-  setRetryAttempts: (retryAttempts: number) => void;
-};
-
-type OpenRouterFetchOptions = {
-  sleep?: (ms: number) => Promise<void>;
-};
-
-type OpenRouterFetchFailure = {
-  fetchError?: string;
-  request: OpenRouterRequestSummary;
-  response?: OpenRouterResponseSummary;
-};
-
-type OpenRouterRequestSummary = {
-  bodyBytes?: number;
-  messageChars?: number;
-  messageCount?: number;
-  method: string;
-  model?: string;
-  stream?: boolean;
-  toolCount?: number;
-  toolNames?: string[];
-  url: string;
-};
-
-type OpenRouterResponseSummary = {
-  bodyPreview: string;
-  headers: Record<string, string>;
-  malformedReason?: string;
-  status: number;
-  statusText: string;
-  upstreamStatus?: number;
-  upstreamStatusText?: string;
-};
-
-const OPENROUTER_DEBUG_PROPERTY = "openRouterDebug";
-const OPENROUTER_DEBUG_BODY_LIMIT = 4_000;
-
-/**
- * Per-run sink for the most recent OpenRouter HTTP failure. Each run registers
- * its own so concurrent runs don't share (or clobber) each other's captured
- * failure. `ChatOpenRouter` (unlike the OpenAI/Codex/Vertex clients) extends
- * `BaseChatModel` and calls `globalThis.fetch` directly with no injectable
- * fetch, so a global wrapper is the only interception point — hence the
- * reference-counted installer below rather than a per-model `configuration.fetch`.
- */
-type OpenRouterFetchSink = {
-  lastFailure: OpenRouterFetchFailure | null;
-  options: OpenWikiRunOptions;
-  retryAttempts: number;
-  sleep: (ms: number) => Promise<void>;
-};
-
-const activeOpenRouterSinks = new Set<OpenRouterFetchSink>();
-let openRouterOriginalFetch: typeof fetch | null = null;
-const OPENROUTER_PROVIDER_ERROR_RETRY_BASE_DELAY_MS = 1_000;
-const OPENROUTER_PROVIDER_ERROR_RETRY_MAX_DELAY_MS = 30_000;
-
-function openRouterDebugFetch(
-  input: Parameters<typeof fetch>[0],
-  init?: Parameters<typeof fetch>[1],
-): Promise<Response> {
-  // Captured when the wrapper was installed; the wrapper is only live while at
-  // least one sink is registered, so this is always set here.
-  const baseFetch = openRouterOriginalFetch ?? globalThis.fetch;
-
-  if (!isOpenRouterFetchInput(input)) {
-    return baseFetch(input, init);
-  }
-
-  const request = summarizeOpenRouterRequest(input, init);
-
-  const recordFailure = (failure: OpenRouterFetchFailure): void => {
-    for (const sink of activeOpenRouterSinks) {
-      sink.lastFailure = failure;
-    }
-  };
-
-  return (async () => {
-    let attempt = 0;
-
-    try {
-      while (true) {
-        const response = await baseFetch(input, init);
-
-        if (response.ok && request.stream === false) {
-          const malformedResponse =
-            await createMalformedOpenRouterResponse(response);
-
-          if (malformedResponse) {
-            const body = await readResponseBody(response);
-            const failure: OpenRouterFetchFailure = {
-              request,
-              response: {
-                bodyPreview: body.preview,
-                headers: getSafeResponseHeaders(response.headers),
-                malformedReason: malformedResponse.reason,
-                status: malformedResponse.response.status,
-                statusText: malformedResponse.response.statusText,
-                upstreamStatus: response.status,
-                upstreamStatusText: response.statusText,
-              },
-            };
-            recordFailure(failure);
-            for (const sink of activeOpenRouterSinks) {
-              emitDebug(
-                sink.options,
-                `openrouter.http status=${malformedResponse.response.status} statusText=${JSON.stringify(
-                  malformedResponse.response.statusText,
-                )} upstreamStatus=${response.status} malformed=${JSON.stringify(
-                  malformedResponse.reason,
-                )}`,
-              );
-            }
-
-            await response.body?.cancel().catch(() => undefined);
-            return malformedResponse.response;
-          }
-        }
-
-        if (!response.ok) {
-          const body = await readResponseBody(response);
-          const failure: OpenRouterFetchFailure = {
-            request,
-            response: {
-              bodyPreview: body.preview,
-              headers: getSafeResponseHeaders(response.headers),
-              status: response.status,
-              statusText: response.statusText,
-            },
-          };
-          recordFailure(failure);
-          for (const sink of activeOpenRouterSinks) {
-            emitDebug(
-              sink.options,
-              `openrouter.http status=${response.status} statusText=${JSON.stringify(
-                response.statusText,
-              )}`,
-            );
-          }
-
-          const retry = getOpenRouterProviderErrorRetry();
-          if (
-            attempt < retry.maxRetries &&
-            isOpenRouterRequestResendable(input, init) &&
-            isTransientOpenRouterProvider404(response, body.raw)
-          ) {
-            attempt += 1;
-            const delayMs = getOpenRouterProviderErrorRetryDelayMs(attempt);
-            for (const sink of activeOpenRouterSinks) {
-              emitDebug(
-                sink.options,
-                `openrouter.retry status=404 attempt=${attempt}/${retry.maxRetries} delayMs=${delayMs}`,
-              );
-            }
-            await response.body?.cancel().catch(() => undefined);
-            await retry.sleep(delayMs);
-            continue;
-          }
-        }
-
-        return response;
-      }
-    } catch (error) {
-      recordFailure({
-        fetchError: error instanceof Error ? error.message : String(error),
-        request,
-      });
-      throw error;
-    }
-  })();
-}
-
-async function createMalformedOpenRouterResponse(
-  response: Response,
-): Promise<{ reason: string; response: Response } | null> {
-  let body: unknown;
-
-  try {
-    body = await response.clone().json();
-  } catch {
-    return {
-      reason: "invalid_json",
-      response: createOpenRouterMalformedSuccessResponse(
-        response,
-        "the response body was not valid JSON",
-      ),
-    };
-  }
-
-  const reason = getMalformedOpenRouterChatCompletionReason(body);
-
-  if (reason === null) {
-    return null;
-  }
-
-  return {
-    reason,
-    response: createOpenRouterMalformedSuccessResponse(
-      response,
-      describeMalformedOpenRouterReason(reason),
-    ),
-  };
-}
-
-function getMalformedOpenRouterChatCompletionReason(
-  body: unknown,
-): string | null {
-  if (!isRecord(body)) {
-    return "root_not_object";
-  }
-
-  if (!Array.isArray(body.choices) || body.choices.length === 0) {
-    return "missing_choices";
-  }
-
-  const firstChoice: unknown = body.choices[0];
-
-  if (!isRecord(firstChoice)) {
-    return "first_choice_not_object";
-  }
-
-  if (!isRecord(firstChoice.message)) {
-    return "missing_choices_0_message";
-  }
-
-  return null;
-}
-
-function describeMalformedOpenRouterReason(reason: string): string {
-  switch (reason) {
-    case "root_not_object":
-      return "the JSON root was not an object";
-    case "missing_choices":
-      return "choices was missing or empty";
-    case "first_choice_not_object":
-      return "choices[0] was not an object";
-    case "missing_choices_0_message":
-      return "choices[0].message was missing or not an object";
-    default:
-      return reason;
-  }
-}
-
-function createOpenRouterMalformedSuccessResponse(
-  upstreamResponse: Response,
-  detail: string,
-): Response {
-  const headers = new Headers({ "content-type": "application/json" });
-
-  for (const [key, value] of Object.entries(
-    getSafeResponseHeaders(upstreamResponse.headers),
-  )) {
-    headers.set(key, value);
-  }
-
-  return new Response(
-    JSON.stringify({
-      error: {
-        code: 502,
-        message: `OpenRouter returned a malformed successful non-streaming chat completion response: ${detail}.`,
-        metadata: {
-          openwiki_reason: "malformed_success_response",
-          upstream_status: upstreamResponse.status,
-          upstream_status_text: upstreamResponse.statusText,
-        },
-      },
-    }),
-    {
-      headers,
-      status: 502,
-      statusText: "Bad Gateway",
-    },
-  );
-}
-
-/**
- * Installs the reference-counted OpenRouter debug-fetch wrapper for one run and
- * returns that run's capture handle. Exported for testing. Safe under
- * concurrent runs: each caller gets an isolated failure sink and the global
- * `fetch` is only restored once the last run detaches.
- */
-export function installOpenRouterDebugFetch(
-  options: OpenWikiRunOptions,
-  retryAttempts = 0,
-  fetchOptions: OpenRouterFetchOptions = {},
-): OpenRouterFetchCapture {
-  const sink: OpenRouterFetchSink = {
-    lastFailure: null,
-    options,
-    retryAttempts,
-    sleep: fetchOptions.sleep ?? sleep,
-  };
-
-  // Install the wrapper once, capturing the genuine original fetch. Concurrent
-  // runs share the single wrapper and each detach their own sink; the global
-  // is only restored when the last run leaves, so overlapping install/restore
-  // can no longer leak or lose the patch.
-  if (activeOpenRouterSinks.size === 0) {
-    openRouterOriginalFetch = globalThis.fetch;
-    globalThis.fetch = openRouterDebugFetch;
-  }
-  activeOpenRouterSinks.add(sink);
-
-  return {
-    clearLastFailure: () => {
-      sink.lastFailure = null;
-    },
-    getLastFailure: () => sink.lastFailure,
-    restore: () => {
-      if (!activeOpenRouterSinks.delete(sink)) {
-        return;
-      }
-
-      if (activeOpenRouterSinks.size === 0 && openRouterOriginalFetch) {
-        globalThis.fetch = openRouterOriginalFetch;
-        openRouterOriginalFetch = null;
-      }
-    },
-    setRetryAttempts: (updatedRetryAttempts) => {
-      sink.retryAttempts = updatedRetryAttempts;
-    },
-  };
-}
-
-function getOpenRouterProviderErrorRetry(): {
-  maxRetries: number;
-  sleep: (ms: number) => Promise<void>;
-} {
-  let maxRetries = 0;
-  let retrySleep = sleep;
-
-  // The OpenRouter wrapper is process-global, so retry follows the same
-  // best-effort active-run fan-out contract used for debug capture.
-  for (const sink of activeOpenRouterSinks) {
-    if (sink.retryAttempts > maxRetries) {
-      maxRetries = sink.retryAttempts;
-      retrySleep = sink.sleep;
-    }
-  }
-
-  return { maxRetries, sleep: retrySleep };
-}
-
-function getOpenRouterProviderErrorRetryDelayMs(attempt: number): number {
-  return Math.min(
-    OPENROUTER_PROVIDER_ERROR_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1),
-    OPENROUTER_PROVIDER_ERROR_RETRY_MAX_DELAY_MS,
-  );
-}
-
-function isOpenRouterRequestResendable(
-  input: Parameters<typeof fetch>[0],
-  init: Parameters<typeof fetch>[1],
-): boolean {
-  if (input instanceof Request && input.body !== null) {
-    return false;
-  }
-
-  return (
-    init?.body === undefined ||
-    init.body === null ||
-    typeof init.body === "string"
-  );
-}
-
-function isTransientOpenRouterProvider404(
-  response: Response,
-  rawBody: string | null,
-): boolean {
-  if (response.status !== 404 || rawBody === null) {
-    return false;
-  }
-
-  const parsedBody = parseJsonRecord(rawBody);
-  if (parsedBody === null) {
-    return false;
-  }
-
-  const error = isRecord(parsedBody?.error) ? parsedBody.error : parsedBody;
-  const message = getStringRecordValue(error, "message");
-  const metadata = isRecord(error?.metadata) ? error.metadata : null;
-
-  return (
-    metadata !== null &&
-    message === "Provider returned error" &&
-    metadata.raw === "" &&
-    typeof metadata.provider_name === "string"
-  );
-}
-
-function attachOpenRouterDebugInfo(
-  error: unknown,
-  failure: OpenRouterFetchFailure | null,
-): void {
-  if (!failure || !isRecord(error)) {
-    return;
-  }
-
-  error[OPENROUTER_DEBUG_PROPERTY] = failure;
-}
-
-function isOpenRouterFetchInput(input: Parameters<typeof fetch>[0]): boolean {
-  const url = getFetchInputUrl(input);
-
-  return (
-    url !== null &&
-    url.startsWith(
-      resolveProviderBaseUrl("openrouter") ?? OPENROUTER_BASE_URL,
-    ) &&
-    url.includes("/chat/completions")
-  );
-}
-
-function getFetchInputUrl(input: Parameters<typeof fetch>[0]): string | null {
-  if (typeof input === "string") {
-    return input;
-  }
-
-  if (input instanceof URL) {
-    return input.toString();
-  }
-
-  return "url" in input && typeof input.url === "string" ? input.url : null;
-}
-
-function summarizeOpenRouterRequest(
-  input: Parameters<typeof fetch>[0],
-  init: Parameters<typeof fetch>[1],
-): OpenRouterRequestSummary {
-  const body = typeof init?.body === "string" ? init.body : null;
-  const parsedBody = parseJsonRecord(body);
-  const toolNames = getOpenRouterToolNames(parsedBody?.tools);
-
-  return {
-    bodyBytes: body === null ? undefined : Buffer.byteLength(body, "utf8"),
-    messageChars: getOpenRouterMessageChars(parsedBody?.messages),
-    messageCount: Array.isArray(parsedBody?.messages)
-      ? parsedBody.messages.length
-      : undefined,
-    method: init?.method ?? "GET",
-    model: typeof parsedBody?.model === "string" ? parsedBody.model : undefined,
-    stream:
-      typeof parsedBody?.stream === "boolean" ? parsedBody.stream : undefined,
-    toolCount: toolNames.length,
-    toolNames: toolNames.slice(0, 20),
-    url: formatOpenRouterDebugUrl(getFetchInputUrl(input) ?? "unknown"),
-  };
-}
-
-function parseJsonRecord(value: string | null): Record<string, unknown> | null {
-  if (value === null) {
-    return null;
-  }
-
-  try {
-    const parsed = JSON.parse(value) as unknown;
-
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function getOpenRouterToolNames(tools: unknown): string[] {
-  if (!Array.isArray(tools)) {
-    return [];
-  }
-
-  return tools
-    .map((tool) => {
-      if (!isRecord(tool) || !isRecord(tool.function)) {
-        return null;
-      }
-
-      return typeof tool.function.name === "string" ? tool.function.name : null;
-    })
-    .filter((name): name is string => name !== null);
-}
-
-function getOpenRouterMessageChars(messages: unknown): number | undefined {
-  if (!Array.isArray(messages)) {
-    return undefined;
-  }
-
-  return messages.reduce<number>((total, message) => {
-    if (!isRecord(message)) {
-      return total;
-    }
-
-    return total + countMessageContentChars(message.content);
-  }, 0);
-}
-
-function countMessageContentChars(content: unknown): number {
-  if (typeof content === "string") {
-    return content.length;
-  }
-
-  if (Array.isArray(content)) {
-    return content.reduce<number>(
-      (total, block) => total + countMessageContentChars(block),
-      0,
-    );
-  }
-
-  if (!isRecord(content)) {
-    return 0;
-  }
-
-  return Object.entries(content).reduce((total, [key, value]) => {
-    if (key === "text" || key === "content") {
-      return total + countMessageContentChars(value);
-    }
-
-    return total;
-  }, 0);
-}
-
-async function readResponseBody(
-  response: Response,
-): Promise<{ preview: string; raw: string | null }> {
-  try {
-    const body = await response.clone().text();
-    const sanitizedBody = sanitizeOpenRouterResponseBody(body);
-
-    return {
-      preview:
-        sanitizedBody.length <= OPENROUTER_DEBUG_BODY_LIMIT
-          ? sanitizedBody
-          : `${sanitizedBody.slice(0, OPENROUTER_DEBUG_BODY_LIMIT - 3)}...`,
-      raw: body,
-    };
-  } catch (error) {
-    return {
-      preview: `Unable to read response body: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-      raw: null,
-    };
-  }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export function sanitizeOpenRouterResponseBody(body: string): string {
-  // Redact string values whose JSON key name contains any secret-bearing term
-  // (shared source of truth with isSecretLikeKey / the MCP redactor).
-  const secretJsonKeyPattern = new RegExp(
-    `"([^"]*(?:${SECRET_KEY_PATTERN_SOURCE})[^"]*)"\\s*:\\s*"[^"]*"`,
-    "giu",
-  );
-
-  return body.replace(
-    secretJsonKeyPattern,
-    (_, key: string) => `${JSON.stringify(key)}:"[REDACTED]"`,
-  );
-}
-
-function getSafeResponseHeaders(headers: Headers): Record<string, string> {
-  const safeHeaders: Record<string, string> = {};
-
-  for (const key of ["cf-ray", "content-type", "request-id", "x-request-id"]) {
-    const value = headers.get(key);
-
-    if (value) {
-      safeHeaders[key] = value;
-    }
-  }
-
-  return safeHeaders;
-}
-
-function formatOpenRouterDebugUrl(value: string): string {
-  try {
-    const url = new URL(value);
-
-    url.username = "";
-    url.password = "";
-    url.search = "";
-    url.hash = "";
-
-    return url.toString();
-  } catch {
-    return value;
-  }
-}
-
 function formatEnvironmentDebug(): string {
   return DEBUG_ENV_KEYS.map(
     (key) => `${key}:${formatEnvironmentDebugValue(key, process.env[key])}`,
   ).join(" ");
 }
+
+const PROVIDER_API_KEY_ENV_KEY_SET = new Set(PROVIDER_API_KEY_ENV_KEYS);
 
 export function formatEnvironmentDebugValue(
   key: string,
@@ -2766,43 +1743,23 @@ export function formatEnvironmentDebugValue(
     return "unset";
   }
 
-  if (
-    key === "LANGCHAIN_ENDPOINT" ||
-    key === ANTHROPIC_BASE_URL_ENV_KEY ||
-    key === BASETEN_BASE_URL_ENV_KEY ||
-    key === COPILOT_BASE_URL_ENV_KEY ||
-    key === FIREWORKS_BASE_URL_ENV_KEY ||
-    key === MISTRAL_BASE_URL_ENV_KEY ||
-    key === NVIDIA_BASE_URL_ENV_KEY ||
-    key === OPENAI_BASE_URL_ENV_KEY ||
-    key === OPENAI_COMPATIBLE_BASE_URL_ENV_KEY ||
-    key === OPENROUTER_BASE_URL_ENV_KEY
-  ) {
+  if (key === "LANGCHAIN_ENDPOINT" || key.endsWith("_BASE_URL")) {
     return formatUrlDebugValue(value);
-  }
-
-  if (
-    key.endsWith("_API_KEY") ||
-    key === BEDROCK_AWS_ACCESS_KEY_ID_ENV_KEY ||
-    key === BEDROCK_AWS_SECRET_ACCESS_KEY_ENV_KEY ||
-    key === BEDROCK_AWS_SESSION_TOKEN_ENV_KEY
-  ) {
-    return `set(length=${value.length})`;
   }
 
   if (
     key === OPENWIKI_MODEL_ID_ENV_KEY ||
     key === OPENWIKI_PROVIDER_ENV_KEY ||
     key === OPENWIKI_MAX_OUTPUT_TOKENS_ENV_KEY ||
-    key === OPENWIKI_STREAM_IDLE_TIMEOUT_ENV_KEY ||
     key === OPENWIKI_PROVIDER_RETRY_ATTEMPTS_ENV_KEY ||
     key === OPENWIKI_OPENROUTER_MAX_TOKENS_ENV_KEY ||
-    key === OPENAI_COMPATIBLE_AUTH_ENV_KEY ||
-    key === OPENAI_COMPATIBLE_ENTRA_SCOPE_ENV_KEY ||
-    key === OPENAI_COMPATIBLE_STREAMING_ENV_KEY ||
-    key === BEDROCK_AWS_REGION_ENV_KEY
+    key === OPENAI_COMPATIBLE_STREAMING_ENV_KEY
   ) {
     return `set(value=${JSON.stringify(value)})`;
+  }
+
+  if (isSecretLikeKey(key) || PROVIDER_API_KEY_ENV_KEY_SET.has(key)) {
+    return `set(length=${value.length})`;
   }
 
   if (value.length <= 10) {

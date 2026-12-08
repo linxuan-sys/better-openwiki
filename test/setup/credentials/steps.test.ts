@@ -3,12 +3,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   getProviderApiKeyEnvKey,
   getProviderBaseUrlEnvKey,
-  getProviderProjectEnvKey,
-  getProviderRegionEnvKey,
-  getProviderSecretKeyEnvKey,
-  AWS_ACCESS_KEY_ID_ENV_KEY,
-  AWS_BEARER_TOKEN_BEDROCK_ENV_KEY,
-  AWS_SECRET_ACCESS_KEY_ENV_KEY,
 } from "../../../src/config/constants.ts";
 import {
   createEmptyOnboardingConfig,
@@ -27,32 +21,21 @@ import {
   getLangsmithRegionLabel,
   getLangsmithRegionSelectionIndex,
   getNextStepAfterApiKey,
-  getNextStepAfterBaseUrl,
-  getNextStepAfterGcpLocation,
   getNextStepAfterProvider,
-  getNextStepAfterRegion,
-  getNextStepAfterSecretKey,
   getRunModeName,
   getRunModeSelectionIndex,
   getReasoningEffortSelectionIndex,
   getReasoningEffortSelectionOptions,
   getSourceOption,
   getWizardManagedEnvKeys,
-  hasValidStoredToken,
   hydrateRunModeConfig,
   isBaseUrlConfigured,
   isCodeMode,
   isCredentialConfigured,
-  isRegionConfigured,
-  isSecretKeyConfigured,
-  needsAwsCredentialRepair,
   needsBaseUrlStep,
   needsCredentialSetup,
   needsCredentialStep,
-  needsGcpProjectStep,
   needsLangSmithStep,
-  needsRegionStep,
-  needsSecretKeyStep,
   nextSetupStep,
   orderedSetupSteps,
   resolveStepStatus,
@@ -85,27 +68,20 @@ vi.mock("../../../src/setup/onboarding.ts", async (importOriginal) => {
  */
 const SPINE_BY_PROVIDER: Record<string, string[]> = {
   openai: ["provider", "api-key", "model", "langsmith"],
-  "openai-chatgpt": ["provider", "oauth-login", "model", "langsmith"],
   anthropic: ["provider", "api-key", "model", "langsmith"],
-  copilot: ["provider", "external-cli-auth", "model", "langsmith"],
   gemini: ["provider", "api-key", "model", "langsmith"],
-  "gemini-enterprise": [
-    "provider",
-    "gcp-project",
-    "gcp-location",
-    "model",
-    "langsmith",
-  ],
   openrouter: ["provider", "api-key", "model", "langsmith"],
+  deepseek: ["provider", "api-key", "model", "langsmith"],
+  zhipuai: ["provider", "api-key", "model", "langsmith"],
+  lmstudio: ["provider", "model", "langsmith"],
   "openai-compatible": [
     "provider",
-    "auth-mode",
     "api-key",
     "base-url",
     "model",
     "langsmith",
   ],
-  bedrock: ["provider", "region", "model", "langsmith"],
+  azure: ["provider", "api-key", "base-url", "model", "langsmith"],
   fireworks: ["provider", "api-key", "model", "langsmith"],
   baseten: ["provider", "api-key", "model", "langsmith"],
   nebius: ["provider", "api-key", "model", "langsmith"],
@@ -118,24 +94,16 @@ const MANAGED_KEYS = [
   "OPENWIKI_PROVIDER",
   "OPENWIKI_MODEL_ID",
   "OPENWIKI_REASONING_EFFORT",
-  "OPENAI_COMPATIBLE_AUTH",
-  "OPENAI_COMPATIBLE_ENTRA_SCOPE",
   "LANGSMITH_API_KEY",
   "LANGCHAIN_TRACING_V2",
-  "OPENAI_CHATGPT_ACCESS_TOKEN",
-  "OPENAI_CHATGPT_REFRESH_TOKEN",
-  "OPENAI_CHATGPT_ACCOUNT_ID",
-  "OPENAI_CHATGPT_EXPIRES_AT",
   getProviderApiKeyEnvKey("openai"),
   getProviderApiKeyEnvKey("openai-compatible"),
-  getProviderApiKeyEnvKey("bedrock"),
-  getProviderSecretKeyEnvKey("bedrock"),
-  getProviderRegionEnvKey("bedrock"),
-  getProviderProjectEnvKey("gemini-enterprise"),
+  getProviderApiKeyEnvKey("deepseek"),
+  getProviderApiKeyEnvKey("zhipuai"),
+  getProviderApiKeyEnvKey("lmstudio"),
+  getProviderApiKeyEnvKey("openrouter"),
   getProviderBaseUrlEnvKey("openai-compatible"),
-  AWS_ACCESS_KEY_ID_ENV_KEY,
-  AWS_SECRET_ACCESS_KEY_ENV_KEY,
-  AWS_BEARER_TOKEN_BEDROCK_ENV_KEY,
+  getProviderBaseUrlEnvKey("deepseek"),
 ].filter((key): key is string => key !== undefined);
 
 let snapshot: Record<string, string | undefined>;
@@ -170,56 +138,41 @@ afterEach(() => {
 });
 
 describe("orderedSetupSteps", () => {
-  test("selects the Entra path even when the shell still uses API-key mode", () => {
-    set("OPENAI_COMPATIBLE_AUTH", "api-key");
-    const steps = orderedSetupSteps(
-      "openai-compatible",
-      "code",
-      false,
-      "entra-id",
-    );
+  test("walks the custom gateway through key then base URL", () => {
+    const steps = orderedSetupSteps("openai-compatible", "code", false);
 
     expect(steps).toEqual([
       "provider",
-      "auth-mode",
+      "api-key",
       "base-url",
-      "entra-scope",
       "model",
       "langsmith",
       "code-repo-confirm",
     ]);
-    expect(
-      nextSetupStep(
-        "auth-mode",
-        "openai-compatible",
-        "code",
-        false,
-        "entra-id",
-      ),
-    ).toBe("base-url");
-    expect(
-      nextSetupStep("base-url", "openai-compatible", "code", false, "entra-id"),
-    ).toBe("entra-scope");
-  });
-
-  test("selects the API-key path even when the shell still uses Entra", () => {
-    set("OPENAI_COMPATIBLE_AUTH", "entra-id");
-    const steps = orderedSetupSteps(
-      "openai-compatible",
-      "code",
-      false,
+    expect(nextSetupStep("provider", "openai-compatible", "code", false)).toBe(
       "api-key",
     );
-
-    expect(steps).toContain("api-key");
-    expect(steps).not.toContain("entra-scope");
-    expect(
-      nextSetupStep("auth-mode", "openai-compatible", "code", false, "api-key"),
-    ).toBe("api-key");
-    expect(isCredentialConfigured("openai-compatible", "api-key")).toBe(false);
-    expect(needsCredentialStep("openai-compatible", "api-key")).toBe(true);
+    expect(nextSetupStep("api-key", "openai-compatible", "code", false)).toBe(
+      "base-url",
+    );
+    expect(isCredentialConfigured("openai-compatible")).toBe(false);
+    expect(needsCredentialStep("openai-compatible")).toBe(true);
     set("OPENAI_COMPATIBLE_API_KEY", "test-key");
-    expect(isCredentialConfigured("openai-compatible", "api-key")).toBe(true);
+    expect(isCredentialConfigured("openai-compatible")).toBe(true);
+  });
+
+  test("the keyless local provider has no credential step at all", () => {
+    const steps = orderedSetupSteps("lmstudio", "code", false);
+
+    expect(steps).toEqual([
+      "provider",
+      "model",
+      "langsmith",
+      "code-repo-confirm",
+    ]);
+    expect(credentialStep("lmstudio")).toBeNull();
+    expect(needsCredentialStep("lmstudio")).toBe(false);
+    expect(isCredentialConfigured("lmstudio")).toBe(true);
   });
 
   for (const [provider, spine] of Object.entries(SPINE_BY_PROVIDER)) {
@@ -244,11 +197,12 @@ describe("orderedSetupSteps", () => {
     ]);
   });
 
-  test("emits the keyless provider's project credential exactly once", () => {
-    // gemini-enterprise's primary credential IS the gcp-project step, so it must
-    // not also be appended by the later project-key branch.
-    const steps = orderedSetupSteps("gemini-enterprise", "personal", false);
-    expect(steps.filter((step) => step === "gcp-project")).toHaveLength(1);
+  test("emits the required base-url step exactly once", () => {
+    // openai-compatible is the catalog's only free-text gateway entry, and its
+    // base-url step must not be duplicated by any later branch.
+    const steps = orderedSetupSteps("openai-compatible", "personal", false);
+    expect(steps.filter((step) => step === "base-url")).toHaveLength(1);
+    expect(steps.filter((step) => step === "api-key")).toHaveLength(1);
   });
 });
 
@@ -268,7 +222,14 @@ describe("reasoning effort selection", () => {
   });
 
   test("returns no options for unsupported models and falls back to default", () => {
-    expect(getReasoningEffortSelectionOptions("openai", "gpt-5.5")).toEqual([]);
+    // glm-4.5 declares no reasoning efforts in the catalog, and an id the
+    // catalog does not know has no capability either.
+    expect(getReasoningEffortSelectionOptions("zhipuai", "glm-4.5")).toEqual(
+      [],
+    );
+    expect(
+      getReasoningEffortSelectionOptions("openai", "not-a-real-model"),
+    ).toEqual([]);
     expect(
       getReasoningEffortSelectionIndex(
         "nvidia",
@@ -277,15 +238,30 @@ describe("reasoning effort selection", () => {
       ),
     ).toBe(0);
   });
+
+  test("reads a preset model's efforts from the catalog", () => {
+    expect(
+      getReasoningEffortSelectionOptions("deepseek", "deepseek-v4-pro"),
+    ).toEqual([
+      { label: "Provider default", value: "" },
+      { label: "low", value: "low" },
+      { label: "high", value: "high" },
+      { label: "max", value: "max" },
+    ]);
+    expect(
+      getReasoningEffortSelectionIndex("deepseek", "deepseek-v4-pro", "high"),
+    ).toBe(2);
+  });
 });
 
 describe("credentialStep", () => {
   test.each([
-    ["openai-chatgpt", "oauth-login"],
-    ["bedrock", null],
-    ["copilot", "external-cli-auth"],
     ["openai", "api-key"],
-    ["gemini-enterprise", "gcp-project"],
+    ["deepseek", "api-key"],
+    ["zhipuai", "api-key"],
+    ["openrouter", "api-key"],
+    ["openai-compatible", "api-key"],
+    ["lmstudio", null],
   ])("maps %s to its primary credential step", (provider, expected) => {
     expect(credentialStep(provider as never)).toBe(expected);
   });
@@ -304,18 +280,23 @@ describe("nextSetupStep", () => {
 
   test("returns null for the last step, an off-spine step, or a null step", () => {
     expect(nextSetupStep("langsmith", "openai", "personal", false)).toBeNull();
-    expect(nextSetupStep("region", "openai", "personal", false)).toBeNull();
+    expect(nextSetupStep("template", "openai", "personal", false)).toBeNull();
     expect(nextSetupStep(null, "openai", "personal", false)).toBeNull();
   });
 });
 
 describe("getWizardManagedEnvKeys", () => {
-  test("includes OpenAI-compatible auth mode and scope in shell override warnings", () => {
+  test("includes the custom gateway's key and base URL in shell override warnings", () => {
     const keys = getWizardManagedEnvKeys("openai-compatible");
 
-    expect(keys).toContain("OPENAI_COMPATIBLE_AUTH");
-    expect(keys).toContain("OPENAI_COMPATIBLE_ENTRA_SCOPE");
-    expect(keys).toContain("OPENAI_COMPATIBLE_BASE_URL");
+    expect(keys).toEqual([
+      "OPENWIKI_PROVIDER",
+      "OPENAI_COMPATIBLE_API_KEY",
+      "OPENAI_COMPATIBLE_BASE_URL",
+      "OPENWIKI_MODEL_ID",
+      "OPENWIKI_REASONING_EFFORT",
+      "LANGSMITH_API_KEY",
+    ]);
   });
 
   test("lists an api-key provider's managed keys with no undefined entries", () => {
@@ -328,12 +309,15 @@ describe("getWizardManagedEnvKeys", () => {
     expect(keys.every((key) => typeof key === "string")).toBe(true);
   });
 
-  test("drops the absent api key for a keyless provider but keeps its project", () => {
-    const keys = getWizardManagedEnvKeys("gemini-enterprise");
+  test("lists a catalog provider's own key and base URL with no undefined entries", () => {
+    const keys = getWizardManagedEnvKeys("zhipuai");
 
-    expect(keys).toContain(getProviderProjectEnvKey("gemini-enterprise"));
-    // gemini-enterprise has no api-key env var, so the filtered list omits it.
+    expect(keys).toContain("ZHIPU_API_KEY");
+    expect(keys).toContain("ZHIPUAI_BASE_URL");
     expect(keys).not.toContain(undefined);
+    // The keyless local provider still advertises its env key so a shell export
+    // is reported, even though the wizard never prompts for it.
+    expect(getWizardManagedEnvKeys("lmstudio")).toContain("LMSTUDIO_API_KEY");
   });
 });
 
@@ -359,29 +343,6 @@ describe("needsLangSmithStep", () => {
     expect(needsLangSmithStep({})).toBe(true);
     expect(needsLangSmithStep({ LANGSMITH_API_KEY: "lsv2_key" })).toBe(false);
     expect(needsLangSmithStep({ LANGCHAIN_TRACING_V2: "false" })).toBe(false);
-  });
-});
-
-describe("hasValidStoredToken", () => {
-  const future = String(Date.now() + 60 * 60 * 1000);
-  const past = String(Date.now() - 60 * 60 * 1000);
-
-  function tokenEnv(expiresAt: string): NodeJS.ProcessEnv {
-    return {
-      OPENAI_CHATGPT_ACCESS_TOKEN: "access-token",
-      OPENAI_CHATGPT_REFRESH_TOKEN: "refresh-token",
-      OPENAI_CHATGPT_ACCOUNT_ID: "acct_1",
-      OPENAI_CHATGPT_EXPIRES_AT: expiresAt,
-    };
-  }
-
-  test("is false with no tokens and true with a complete, unexpired set", () => {
-    expect(hasValidStoredToken({})).toBe(false);
-    expect(hasValidStoredToken(tokenEnv(future))).toBe(true);
-  });
-
-  test("is false once the stored token has expired", () => {
-    expect(hasValidStoredToken(tokenEnv(past))).toBe(false);
   });
 });
 
@@ -516,18 +477,6 @@ describe("getInitialStep static branches", () => {
 });
 
 describe("environment-driven credential predicates", () => {
-  test("bedrock needs the region step until a region is set", () => {
-    const regionKey = getProviderRegionEnvKey("bedrock");
-    if (!regionKey) throw new Error("bedrock must define a region env key");
-
-    expect(needsRegionStep("bedrock")).toBe(true);
-    expect(isRegionConfigured("bedrock")).toBe(false);
-
-    set(regionKey, "us-east-1");
-    expect(needsRegionStep("bedrock")).toBe(false);
-    expect(isRegionConfigured("bedrock")).toBe(true);
-  });
-
   test("openai-compatible needs the base-url step until one is set", () => {
     const baseUrlKey = getProviderBaseUrlEnvKey("openai-compatible");
     if (!baseUrlKey)
@@ -539,42 +488,6 @@ describe("environment-driven credential predicates", () => {
     set(baseUrlKey, "https://proxy.example/v1");
     expect(needsBaseUrlStep("openai-compatible")).toBe(false);
     expect(isBaseUrlConfigured("openai-compatible")).toBe(true);
-  });
-
-  test("gemini-enterprise needs the gcp-project step until a project is set", () => {
-    const projectKey = getProviderProjectEnvKey("gemini-enterprise");
-    if (!projectKey) throw new Error("gemini-enterprise must define a project");
-
-    expect(needsGcpProjectStep("gemini-enterprise")).toBe(true);
-    set(projectKey, "my-project");
-    expect(needsGcpProjectStep("gemini-enterprise")).toBe(false);
-  });
-
-  test("no selectable provider currently requires the secret-key step", () => {
-    // bedrock is the only provider with a secret-key env var and it is aws-sdk,
-    // which the requires-secret-key guard excludes, so the step never appears.
-    expect(needsSecretKeyStep("bedrock")).toBe(false);
-    expect(needsSecretKeyStep("openai")).toBe(false);
-
-    const secretKey = getProviderSecretKeyEnvKey("bedrock");
-    if (!secretKey) throw new Error("bedrock must define a secret key env var");
-    expect(isSecretKeyConfigured("bedrock")).toBe(false);
-    set(secretKey, "aws-secret");
-    expect(isSecretKeyConfigured("bedrock")).toBe(true);
-  });
-
-  test("bedrock credential repair triggers only on a partial legacy key pair", () => {
-    const accessKey = getProviderApiKeyEnvKey("bedrock");
-    if (!accessKey) throw new Error("bedrock must define a legacy access key");
-
-    // A fully absent legacy pair is acceptable (the SDK chain resolves it).
-    expect(needsAwsCredentialRepair("bedrock")).toBe(false);
-    // Non-aws providers never need aws repair.
-    expect(needsAwsCredentialRepair("openai")).toBe(false);
-
-    // Half a legacy pair is a misconfiguration the wizard must surface.
-    set(accessKey, "AKIAEXAMPLE");
-    expect(needsAwsCredentialRepair("bedrock")).toBe(true);
   });
 
   test("api-key credential state tracks the pasted key", () => {
@@ -589,12 +502,23 @@ describe("environment-driven credential predicates", () => {
     expect(needsCredentialStep("openai")).toBe(false);
   });
 
-  test("oauth and aws providers report the right credential-step need", () => {
-    // oauth with no stored token still needs its login step.
-    expect(needsCredentialStep("openai-chatgpt")).toBe(true);
-    expect(isCredentialConfigured("openai-chatgpt")).toBe(false);
-    // aws-sdk has no discrete credential step (credentialStep is null).
-    expect(needsCredentialStep("bedrock")).toBe(false);
+  test("each catalog provider tracks its own key independently", () => {
+    const deepseekKey = getProviderApiKeyEnvKey("deepseek");
+    const zhipuaiKey = getProviderApiKeyEnvKey("zhipuai");
+    if (!deepseekKey || !zhipuaiKey) {
+      throw new Error("deepseek and zhipuai must define api key env vars");
+    }
+
+    set(deepseekKey, "ds-key");
+    expect(isCredentialConfigured("deepseek")).toBe(true);
+    expect(isCredentialConfigured("zhipuai")).toBe(false);
+    expect(needsCredentialStep("zhipuai")).toBe(true);
+  });
+
+  test("the keyless local provider never needs a credential step", () => {
+    expect(credentialStep("lmstudio")).toBeNull();
+    expect(needsCredentialStep("lmstudio")).toBe(false);
+    expect(isCredentialConfigured("lmstudio")).toBe(true);
   });
 
   test("needsCredentialSetup is true when no provider is configured", () => {
@@ -605,29 +529,21 @@ describe("environment-driven credential predicates", () => {
     expect(needsCredentialSetup(null)).toBe(true);
   });
 
-  test("needsGcpProjectStep is false for a provider without a project key", () => {
-    // openai has no project env key, so its ternary takes the falsey branch.
-    expect(needsGcpProjectStep("openai")).toBe(false);
-  });
-
   test("needsBaseUrlStep is false for a provider that does not require one", () => {
-    // openai does not require a base url, so the guard returns early.
+    // openai ships a preset base URL and does not require an override.
     expect(needsBaseUrlStep("openai")).toBe(false);
+    expect(needsBaseUrlStep("deepseek")).toBe(false);
   });
 
-  test("isBaseUrlConfigured is false when the provider has no base-url key", () => {
-    // gemini exposes no base-url env key, so the ternary returns its fallback.
-    expect(isBaseUrlConfigured("gemini")).toBe(false);
-  });
+  test("isBaseUrlConfigured reads the provider's own base-url env key", () => {
+    const baseUrlKey = getProviderBaseUrlEnvKey("deepseek");
+    if (!baseUrlKey) throw new Error("deepseek must define a base url key");
 
-  test("needsRegionStep is false for a provider that does not require one", () => {
-    // openai does not require a region, so the guard returns early.
-    expect(needsRegionStep("openai")).toBe(false);
-  });
-
-  test("isSecretKeyConfigured is false when the provider has no secret key", () => {
-    // openai exposes no secret-key env key, so the ternary returns its fallback.
-    expect(isSecretKeyConfigured("openai")).toBe(false);
+    expect(isBaseUrlConfigured("deepseek")).toBe(false);
+    set(baseUrlKey, "https://mirror.example/v1");
+    expect(isBaseUrlConfigured("deepseek")).toBe(true);
+    // A preset base URL does not make the step required, only the env probe.
+    expect(needsBaseUrlStep("deepseek")).toBe(false);
   });
 });
 
@@ -649,11 +565,10 @@ function configureCompleteOpenai(): void {
 }
 
 describe("needsCredentialSetup waterfall", () => {
-  test("surfaces aws credential repair for a partial bedrock legacy pair", () => {
-    const accessKey = getProviderApiKeyEnvKey("bedrock");
-    if (!accessKey) throw new Error("bedrock must define a legacy access key");
-    set("OPENWIKI_PROVIDER", "bedrock");
-    set(accessKey, "AKIAEXAMPLE");
+  test("requires setup when a catalog provider's key is missing", () => {
+    set("OPENWIKI_PROVIDER", "zhipuai");
+    set("OPENWIKI_MODEL_ID", "glm-4.5");
+    set("LANGSMITH_API_KEY", "lsv2_key");
 
     expect(needsCredentialSetup(null)).toBe(true);
   });
@@ -716,13 +631,10 @@ describe("getInitialStep waterfall", () => {
     expect(getInitialStep(null, "openai")).toBe("provider");
   });
 
-  test("routes to region for a bedrock partial legacy pair (aws repair)", () => {
-    const accessKey = getProviderApiKeyEnvKey("bedrock");
-    if (!accessKey) throw new Error("bedrock must define a legacy access key");
-    set("OPENWIKI_PROVIDER", "bedrock");
-    set(accessKey, "AKIAEXAMPLE");
+  test("routes to the key prompt for a catalog provider with no key", () => {
+    set("OPENWIKI_PROVIDER", "deepseek");
 
-    expect(getInitialStep(null, "bedrock")).toBe("region");
+    expect(getInitialStep(null, "deepseek")).toBe("api-key");
   });
 
   test("routes to the provider's credential step when it is unmet", () => {
@@ -730,9 +642,9 @@ describe("getInitialStep waterfall", () => {
     // No api key set, so openai still needs its api-key step.
     expect(getInitialStep(null, "openai")).toBe("api-key");
 
-    // gemini-enterprise's primary credential is its gcp project.
-    set("OPENWIKI_PROVIDER", "gemini-enterprise");
-    expect(getInitialStep(null, "gemini-enterprise")).toBe("gcp-project");
+    // zhipuai's primary credential is its own catalog key, not openai's.
+    set("OPENWIKI_PROVIDER", "zhipuai");
+    expect(getInitialStep(null, "zhipuai")).toBe("api-key");
   });
 
   test("routes to base-url once credentials are met but a base url is missing", () => {
@@ -744,12 +656,10 @@ describe("getInitialStep waterfall", () => {
     expect(getInitialStep(null, "openai-compatible")).toBe("base-url");
   });
 
-  test("routes to region once credentials are met but a region is missing", () => {
-    set("OPENWIKI_PROVIDER", "bedrock");
-    // A bearer token satisfies the aws credential chain, leaving only region.
-    set(AWS_BEARER_TOKEN_BEDROCK_ENV_KEY, "bedrock-token");
-
-    expect(getInitialStep(null, "bedrock")).toBe("region");
+  test("routes the keyless local provider straight to the model step", () => {
+    set("OPENWIKI_PROVIDER", "lmstudio");
+    // No key and no base URL are required, so nothing gates the model choice.
+    expect(getInitialStep(null, "lmstudio")).toBe("model");
   });
 
   test("routes to model, then langsmith, once credentials are met", () => {
@@ -848,7 +758,7 @@ describe("getInitialStep waterfall", () => {
 
 /**
  * The LangSmith step is optional, and both entry-point routers (getInitialStep
- * and getNextStepAfterRegion) must gate it on the same two-signal check as
+ * and getNextStepAfterApiKey) must gate it on the same two-signal check as
  * needsLangSmithStep: a recorded tracing decision (LANGCHAIN_TRACING_V2) counts
  * as answered even when no key is stored. The row that regressed before this was
  * unified is "declined" (LANGCHAIN_TRACING_V2="false", no key): the naive
@@ -891,7 +801,7 @@ describe("LangSmith skip-router gating", () => {
       );
     });
 
-    test(`getNextStepAfterRegion ${
+    test(`getNextStepAfterApiKey ${
       showsLangSmith ? "shows" : "skips"
     } LangSmith with ${label}`, () => {
       set("LANGSMITH_API_KEY", key);
@@ -899,7 +809,7 @@ describe("LangSmith skip-router gating", () => {
 
       // modelIdOverride satisfies the model gate, so the LangSmith gate is the
       // next fork; code mode with an empty config lands on code-repo-confirm.
-      expect(getNextStepAfterRegion("openai", "gpt-run", empty, "code")).toBe(
+      expect(getNextStepAfterApiKey("openai", "gpt-run", empty, "code")).toBe(
         showsLangSmith ? "langsmith" : "code-repo-confirm",
       );
     });
@@ -909,15 +819,11 @@ describe("LangSmith skip-router gating", () => {
 describe("getNextStepAfter* chain", () => {
   const empty = createEmptyOnboardingConfig();
 
-  test("getNextStepAfterProvider surfaces aws repair then the credential step", () => {
-    const accessKey = getProviderApiKeyEnvKey("bedrock");
-    if (!accessKey) throw new Error("bedrock must define a legacy access key");
-    set(accessKey, "AKIAEXAMPLE");
-    expect(getNextStepAfterProvider("bedrock", null, empty)).toBe("region");
-    set(accessKey, undefined);
-
+  test("getNextStepAfterProvider surfaces the provider's credential step", () => {
     // openai with no key advances to its api-key step.
     expect(getNextStepAfterProvider("openai", null, empty)).toBe("api-key");
+    // So does a catalog provider with its own key env var.
+    expect(getNextStepAfterProvider("deepseek", null, empty)).toBe("api-key");
   });
 
   test("getNextStepAfterProvider cascades through every satisfied gate", () => {
@@ -926,71 +832,62 @@ describe("getNextStepAfter* chain", () => {
     set(apiKey, "sk-test");
 
     // With the credential satisfied and nothing else configured, the whole
-    // Provider -> ApiKey -> SecretKey -> GcpLocation -> BaseUrl -> Region chain
-    // falls through to the model step.
+    // Provider -> ApiKey -> BaseUrl chain falls through to the model step.
     expect(getNextStepAfterProvider("openai", null, empty, "personal")).toBe(
       "model",
     );
   });
 
-  test("getNextStepAfterSecretKey routes a keyless provider to its gcp project", () => {
-    // gemini-enterprise needs a gcp project when none is configured.
-    expect(
-      getNextStepAfterSecretKey("gemini-enterprise", null, empty, "code"),
-    ).toBe("gcp-project");
-  });
-
-  test("getNextStepAfterGcpLocation routes to base-url when one is missing", () => {
-    expect(getNextStepAfterGcpLocation("openai-compatible", null, empty)).toBe(
-      "base-url",
+  test("getNextStepAfterProvider skips credentials for the keyless provider", () => {
+    expect(getNextStepAfterProvider("lmstudio", null, empty, "code")).toBe(
+      "model",
     );
   });
 
-  test("getNextStepAfterBaseUrl routes to region when one is missing", () => {
-    expect(getNextStepAfterBaseUrl("bedrock", null, empty, "code")).toBe(
-      "region",
+  test("getNextStepAfterApiKey routes to base-url when one is missing", () => {
+    expect(
+      getNextStepAfterApiKey("openai-compatible", null, empty, "code"),
+    ).toBe("base-url");
+  });
+
+  test("getNextStepAfterApiKey falls through to model for a preset provider", () => {
+    // deepseek ships a preset base URL, so no base-url step gates the model.
+    expect(getNextStepAfterApiKey("deepseek", null, empty, "code")).toBe(
+      "model",
     );
   });
 
-  test("getNextStepAfterApiKey delegates past the (unreachable) secret-key step", () => {
-    // No selectable provider requires a secret key, so this delegates straight
-    // through to the gcp-project probe for a keyless provider.
-    expect(
-      getNextStepAfterApiKey("gemini-enterprise", null, empty, "code"),
-    ).toBe("gcp-project");
-  });
-
-  test("getNextStepAfterRegion forces the model step when asked", () => {
+  test("getNextStepAfterApiKey forces the model step when asked", () => {
     set("OPENWIKI_MODEL_ID", "gpt-test");
     set("LANGSMITH_API_KEY", "lsv2_key");
     // Even with a model id present, forceModelStep re-shows the model step.
-    expect(getNextStepAfterRegion("openai", null, empty, "code", true)).toBe(
+    expect(getNextStepAfterApiKey("openai", null, empty, "code", true)).toBe(
       "model",
     );
     // Without the force flag, the present model id lets the step be skipped.
-    expect(getNextStepAfterRegion("openai", null, empty, "code", false)).toBe(
+    expect(getNextStepAfterApiKey("openai", null, empty, "code", false)).toBe(
       "code-repo-confirm",
     );
   });
 
-  test("getNextStepAfterRegion walks model, langsmith, and the onboarding tail", () => {
+  test("getNextStepAfterApiKey walks model, langsmith, and the onboarding tail", () => {
     // No model id and no override -> model step.
-    expect(getNextStepAfterRegion("openai", null, empty, "personal")).toBe(
+    expect(getNextStepAfterApiKey("openai", null, empty, "personal")).toBe(
       "model",
     );
 
     // Model satisfied via override, no langsmith key -> langsmith step.
-    expect(getNextStepAfterRegion("openai", "gpt-run", empty, "personal")).toBe(
+    expect(getNextStepAfterApiKey("openai", "gpt-run", empty, "personal")).toBe(
       "langsmith",
     );
 
     // Model + langsmith satisfied -> onboarding tail (personal).
     set("LANGSMITH_API_KEY", "lsv2_key");
-    expect(getNextStepAfterRegion("openai", "gpt-run", empty, "personal")).toBe(
+    expect(getNextStepAfterApiKey("openai", "gpt-run", empty, "personal")).toBe(
       "template",
     );
     expect(
-      getNextStepAfterRegion(
+      getNextStepAfterApiKey(
         "openai",
         "gpt-run",
         config({ modeId: "personal" }),
@@ -998,7 +895,7 @@ describe("getNextStepAfter* chain", () => {
       ),
     ).toBe("wiki-goal");
     expect(
-      getNextStepAfterRegion(
+      getNextStepAfterApiKey(
         "openai",
         "gpt-run",
         config({ modeId: "personal", wikiGoal: "g" }),
@@ -1006,7 +903,7 @@ describe("getNextStepAfter* chain", () => {
       ),
     ).toBe("global-cron-mode");
     expect(
-      getNextStepAfterRegion(
+      getNextStepAfterApiKey(
         "openai",
         "gpt-run",
         config({
@@ -1018,7 +915,7 @@ describe("getNextStepAfter* chain", () => {
       ),
     ).toBe("source-menu");
     expect(
-      getNextStepAfterRegion(
+      getNextStepAfterApiKey(
         "openai",
         "gpt-run",
         config({
@@ -1032,9 +929,9 @@ describe("getNextStepAfter* chain", () => {
     ).toBeNull();
   });
 
-  test("getNextStepAfterRegion routes code mode to repo confirmation", () => {
+  test("getNextStepAfterApiKey routes code mode to repo confirmation", () => {
     set("LANGSMITH_API_KEY", "lsv2_key");
-    expect(getNextStepAfterRegion("openai", "gpt-run", empty, "code")).toBe(
+    expect(getNextStepAfterApiKey("openai", "gpt-run", empty, "code")).toBe(
       "code-repo-confirm",
     );
   });
