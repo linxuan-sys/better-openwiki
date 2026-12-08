@@ -1,8 +1,7 @@
 /**
  * Stable error codes exposed by the host-integration boundary.
  */
-export type HostIntegrationErrorCode =
-  "conflict" | "invalid_input" | "invalid_state";
+type HostIntegrationErrorCode = "conflict" | "invalid_input" | "invalid_state";
 
 /**
  * Expected host-integration failure safe to project through a transport.

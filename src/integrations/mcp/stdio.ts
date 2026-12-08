@@ -5,7 +5,7 @@ import { createOpenWikiMcpServer } from "./server.js";
 /**
  * Inputs required to start the rootless MCP process.
  */
-export interface RunOpenWikiMcpOptions {
+interface RunOpenWikiMcpOptions {
   /**
    * Stable host identifier written to run metadata.
    */

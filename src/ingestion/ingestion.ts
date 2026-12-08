@@ -33,12 +33,12 @@ const INGESTION_WINDOW_HOURS = 24;
 
 export type IngestionTarget = ConnectorId | "all" | SourceInstanceTarget;
 
-export type SourceInstanceTarget = {
+type SourceInstanceTarget = {
   kind: "source-instance";
   id: string;
 };
 
-export type SourceIngestionResult = {
+type SourceIngestionResult = {
   agentResult?: OpenWikiRunResult;
   connectorId: ConnectorId;
   deterministicPull?: ConnectorIngestResult;
@@ -52,7 +52,7 @@ export type OpenWikiIngestionResult = {
   results: SourceIngestionResult[];
 };
 
-export type OpenWikiIngestionOptions = Pick<
+type OpenWikiIngestionOptions = Pick<
   OpenWikiRunOptions,
   "debug" | "modelId" | "onEvent"
 > & {

@@ -16,19 +16,19 @@ Forked from **langchain-ai/openwiki v0.9.0** (MIT). Upstream generates and maint
 
 ### What changed, where, and why
 
-| Change | Where | Why |
-| --- | --- | --- |
-| Single model engine: only `ChatOpenAI` remains | `src/agent/index.ts` (`createModel`), `src/config/constants.ts` | Upstream shipped 5 vendor SDKs (Anthropic, Google, Bedrock, Vertex, OpenRouter) for protocols/auth you never use. Every provider now speaks OpenAI-compatible HTTP through one engine; Anthropic/Gemini survive as official compatible-endpoint presets. |
-| Frozen model catalog from models.dev | `src/config/models-catalog.json`, `scripts/sync-models.mjs` | 288 providers / ~7.5k models, filtered to tool-calling text models, embedded at build time. End users never fetch it at runtime; maintainers refresh with `pnpm sync:models`. |
-| Chinese provider presets | catalog + setup menus | DeepSeek, Alibaba Bailian, Moonshot/Kimi, Z.ai, SiliconFlow, Volcengine, MiniMax, Qianfan, Tencent Hunyuan, Ollama — each with its own API-key env var so switching presets never overwrites another key. |
-| One custom entry, always last | `openai-compatible` preset | Your own gateway: base URL + API key + free-text model ID. No other "custom" paths exist. |
-| Reworked `/provider` and `/model` flow | `src/cli/components/chat.tsx`, `src/cli/app/app.tsx` | `/provider` stores a key only (Esc writes nothing); `/model` lists models grouped by providers you actually have keys for, then chains the reasoning-effort menu. Writing any model always persists a usable provider, so the header never shows `No` after a manual model ID. |
-| Configurable default output language | `OPENWIKI_LANGUAGE` in `~/.openwiki/.env`, `src/agent/utils.ts` | Precedence: `--language` flag (this run only) > repo's last-update record > env > `en`. The flag never writes config; permanent defaults are yours to edit. |
-| Telemetry removed entirely | `src/telemetry/` reduced to error taxonomy | Upstream sent a PostHog event per run. This fork sends nothing, ever. Error classification helpers were kept because the CLI uses them. |
-| LangSmith removed root and branch | connector dir, setup step, masked key prompt, `LANGSMITH_*`/`LANGCHAIN_*` env keys, diagnostics | An optional foreign observability SaaS added a setup step and env writes for a service you don't use. The `@langchain/*` engine packages stay — they are the agent runtime, not LangSmith. |
-| Bilibili connector (new) | `src/connectors/sources/bilibili.ts` | Personal-wiki source for videos: metadata anonymously, captions + AI summary when logged in. Plain TypeScript, WBI-signed requests, no external CLI or MCP. See the detailed guide below. |
-| Full-screen TUI with scrolling | `src/cli/cli.tsx`, `src/cli/components/scroll-shell.tsx` | Alternate-screen mode via `fullscreen-ink` + `ink-scroll-view` (0.5 MB combined), mouse-wheel scrolling, crash-safe screen restore. |
-| Block-art logo | `src/cli/components/header.tsx` | ANSI-shadow `OPEN WIKI` banner, auto-hidden on narrow terminals. |
+| Change                                         | Where                                                                                           | Why                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Single model engine: only `ChatOpenAI` remains | `src/agent/index.ts` (`createModel`), `src/config/constants.ts`                                 | Upstream shipped 5 vendor SDKs (Anthropic, Google, Bedrock, Vertex, OpenRouter) for protocols/auth you never use. Every provider now speaks OpenAI-compatible HTTP through one engine; Anthropic/Gemini survive as official compatible-endpoint presets.                       |
+| Frozen model catalog from models.dev           | `src/config/models-catalog.json`, `scripts/sync-models.mjs`                                     | 288 providers / ~7.5k models, filtered to tool-calling text models, embedded at build time. End users never fetch it at runtime; maintainers refresh with `pnpm sync:models`.                                                                                                  |
+| Chinese provider presets                       | catalog + setup menus                                                                           | DeepSeek, Alibaba Bailian, Moonshot/Kimi, Z.ai, SiliconFlow, Volcengine, MiniMax, Qianfan, Tencent Hunyuan, Ollama — each with its own API-key env var so switching presets never overwrites another key.                                                                      |
+| One custom entry, always last                  | `openai-compatible` preset                                                                      | Your own gateway: base URL + API key + free-text model ID. No other "custom" paths exist.                                                                                                                                                                                      |
+| Reworked `/provider` and `/model` flow         | `src/cli/components/chat.tsx`, `src/cli/app/app.tsx`                                            | `/provider` stores a key only (Esc writes nothing); `/model` lists models grouped by providers you actually have keys for, then chains the reasoning-effort menu. Writing any model always persists a usable provider, so the header never shows `No` after a manual model ID. |
+| Configurable default output language           | `OPENWIKI_LANGUAGE` in `~/.openwiki/.env`, `src/agent/utils.ts`                                 | Precedence: `--language` flag (this run only) > repo's last-update record > env > `en`. The flag never writes config; permanent defaults are yours to edit.                                                                                                                    |
+| Telemetry removed entirely                     | `src/telemetry/` reduced to error taxonomy                                                      | Upstream sent a PostHog event per run. This fork sends nothing, ever. Error classification helpers were kept because the CLI uses them.                                                                                                                                        |
+| LangSmith removed root and branch              | connector dir, setup step, masked key prompt, `LANGSMITH_*`/`LANGCHAIN_*` env keys, diagnostics | An optional foreign observability SaaS added a setup step and env writes for a service you don't use. The `@langchain/*` engine packages stay — they are the agent runtime, not LangSmith.                                                                                     |
+| Bilibili connector (new)                       | `src/connectors/sources/bilibili.ts`                                                            | Personal-wiki source for videos: metadata anonymously, captions + AI summary when logged in. Plain TypeScript, WBI-signed requests, no external CLI or MCP. See the detailed guide below.                                                                                      |
+| Full-screen TUI with scrolling                 | `src/cli/cli.tsx`, `src/cli/components/scroll-shell.tsx`                                        | Alternate-screen mode via `fullscreen-ink` + `ink-scroll-view` (0.5 MB combined), mouse-wheel scrolling, crash-safe screen restore.                                                                                                                                            |
+| Block-art logo                                 | `src/cli/components/header.tsx`                                                                 | ANSI-shadow `OPEN WIKI` banner, auto-hidden on narrow terminals.                                                                                                                                                                                                               |
 
 ### Size
 
@@ -42,12 +42,12 @@ The connector ingests Bilibili videos into your personal wiki. Anonymous access 
 
 **2. Open DevTools.** Press `F12` (or `Ctrl+Shift+I`), go to **Application → Storage → Cookies → `https://www.bilibili.com`**.
 
-**3. Copy three cookie values.** In the cookie table find and copy the *Value* column of:
+**3. Copy three cookie values.** In the cookie table find and copy the _Value_ column of:
 
-| Cookie | Env var |
-| --- | --- |
-| `SESSDATA` | `OPENWIKI_BILIBILI_SESSDATA` |
-| `bili_jct` | `OPENWIKI_BILIBILI_BILI_JCT` |
+| Cookie       | Env var                        |
+| ------------ | ------------------------------ |
+| `SESSDATA`   | `OPENWIKI_BILIBILI_SESSDATA`   |
+| `bili_jct`   | `OPENWIKI_BILIBILI_BILI_JCT`   |
 | `DedeUserID` | `OPENWIKI_BILIBILI_DEDEUSERID` |
 
 `SESSDATA` is HttpOnly, so `document.cookie` in the console will **not** show it — the Application panel will.
@@ -70,6 +70,8 @@ OPENWIKI_BILIBILI_DEDEUSERID="paste-value-here"
   "videos": ["BV1JCWY6xEZc"],
   "mids": [],
   "maxItemsPerMid": 10,
+  "maxItemsPerQuery": 5,
+  "queries": ["rust tutorial"],
   "includeAiSummary": true,
   "subtitleLanguages": ["zh-CN", "zh-Hans", "ai-zh", "en"]
 }
@@ -77,6 +79,7 @@ OPENWIKI_BILIBILI_DEDEUSERID="paste-value-here"
 
 - `videos`: BV IDs or full video URLs — exactly the videos you want.
 - `mids`: uploader IDs; the connector expands each uploader's recent uploads (up to `maxItemsPerMid`).
+- `queries`: keyword searches; the connector ingests the top videos per query (up to `maxItemsPerQuery`). Host agents (Claude Code, Pi, and every other MCP integration) can call the `openwiki_ingest_connector` tool with `videos`, `mids` or `queries` directly.
 - `includeAiSummary`: fetch Bilibili's own AI conclusion when available (login required).
 
 **6. Run it.**
@@ -109,19 +112,19 @@ Fork 自 **langchain-ai/openwiki v0.9.0**（MIT）。上游生成并维护仓库
 
 ### 改在哪、有什么用、为什么改
 
-| 改动 | 位置 | 原因 |
-| --- | --- | --- |
-| 单模型引擎：只留 `ChatOpenAI` | `src/agent/index.ts`（`createModel`）、`src/config/constants.ts` | 上游带 5 家厂商 SDK（Anthropic、Google、Bedrock、Vertex、OpenRouter），协议/认证你根本用不到。现在所有厂商走同一个 OpenAI 兼容引擎；Anthropic/Gemini 以官方兼容端点预设保留。 |
-| models.dev 冻结模型清单 | `src/config/models-catalog.json`、`scripts/sync-models.mjs` | 288 家 / 约 7500 模型，筛出支持工具调用的文本模型，构建期内嵌。终端用户运行时不联网；维护者 `pnpm sync:models` 刷新。 |
-| 国产厂商预设 | 清单 + setup 菜单 | DeepSeek、阿里百炼、Kimi、Z.ai、硅基流动、火山方舟、MiniMax、千帆、腾讯混元、Ollama——每家独立 API Key 环境变量，切预设不会互相覆盖 key。 |
-| 唯一自定义入口，永远置尾 | `openai-compatible` 预设 | 自建网关：baseURL + API key + 自由文本模型名。没有第二条"自定义"路。 |
-| `/provider` 与 `/model` 流程重做 | `src/cli/components/chat.tsx`、`src/cli/app/app.tsx` | `/provider` 只存 key（Esc 不写任何东西）；`/model` 按你已有 key 的厂商分组列模型，回车后自动接 reasoning effort 菜单。手打模型名也永远落一个可用厂商，顶栏不会再显示 `No`。 |
-| 默认输出语言可配置 | `~/.openwiki/.env` 的 `OPENWIKI_LANGUAGE`、`src/agent/utils.ts` | 优先级：`--language`（仅当次）> 仓库上次记录 > env > `en`。flag 绝不写配置；永久默认由你自己改文件。 |
-| 遥测连根删 | `src/telemetry/` 只留错误分类 | 上游每次运行发 PostHog 事件。本 fork 永远不发任何东西。错误分类工具保留，CLI 在用。 |
-| LangSmith 连根拔 | 连接器目录、setup 步骤、掩码输入、`LANGSMITH_*`/`LANGCHAIN_*` env 键、诊断 | 一个国外可观测 SaaS 的可选开关，白多一步 setup 和 env 写入。`@langchain/*` 引擎包保留——那是 agent 运行时，不是 LangSmith。 |
-| B 站连接器（新增） | `src/connectors/sources/bilibili.ts` | 个人 wiki 的视频源：匿名抓元数据，登录抓字幕 + AI 摘要。纯 TypeScript、WBI 签名、无外部 CLI/MCP。详细教程见下。 |
-| 全屏 TUI + 滚动 | `src/cli/cli.tsx`、`src/cli/components/scroll-shell.tsx` | `fullscreen-ink` + `ink-scroll-view`（合计 0.5MB）进 alternate-screen，滚轮滚动，崩溃也能恢复屏幕。 |
-| 块状艺术字 | `src/cli/components/header.tsx` | ANSI-shadow `OPEN WIKI` 横幅，窄终端自动收起。 |
+| 改动                             | 位置                                                                       | 原因                                                                                                                                                                          |
+| -------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 单模型引擎：只留 `ChatOpenAI`    | `src/agent/index.ts`（`createModel`）、`src/config/constants.ts`           | 上游带 5 家厂商 SDK（Anthropic、Google、Bedrock、Vertex、OpenRouter），协议/认证你根本用不到。现在所有厂商走同一个 OpenAI 兼容引擎；Anthropic/Gemini 以官方兼容端点预设保留。 |
+| models.dev 冻结模型清单          | `src/config/models-catalog.json`、`scripts/sync-models.mjs`                | 288 家 / 约 7500 模型，筛出支持工具调用的文本模型，构建期内嵌。终端用户运行时不联网；维护者 `pnpm sync:models` 刷新。                                                         |
+| 国产厂商预设                     | 清单 + setup 菜单                                                          | DeepSeek、阿里百炼、Kimi、Z.ai、硅基流动、火山方舟、MiniMax、千帆、腾讯混元、Ollama——每家独立 API Key 环境变量，切预设不会互相覆盖 key。                                      |
+| 唯一自定义入口，永远置尾         | `openai-compatible` 预设                                                   | 自建网关：baseURL + API key + 自由文本模型名。没有第二条"自定义"路。                                                                                                          |
+| `/provider` 与 `/model` 流程重做 | `src/cli/components/chat.tsx`、`src/cli/app/app.tsx`                       | `/provider` 只存 key（Esc 不写任何东西）；`/model` 按你已有 key 的厂商分组列模型，回车后自动接 reasoning effort 菜单。手打模型名也永远落一个可用厂商，顶栏不会再显示 `No`。   |
+| 默认输出语言可配置               | `~/.openwiki/.env` 的 `OPENWIKI_LANGUAGE`、`src/agent/utils.ts`            | 优先级：`--language`（仅当次）> 仓库上次记录 > env > `en`。flag 绝不写配置；永久默认由你自己改文件。                                                                          |
+| 遥测连根删                       | `src/telemetry/` 只留错误分类                                              | 上游每次运行发 PostHog 事件。本 fork 永远不发任何东西。错误分类工具保留，CLI 在用。                                                                                           |
+| LangSmith 连根拔                 | 连接器目录、setup 步骤、掩码输入、`LANGSMITH_*`/`LANGCHAIN_*` env 键、诊断 | 一个国外可观测 SaaS 的可选开关，白多一步 setup 和 env 写入。`@langchain/*` 引擎包保留——那是 agent 运行时，不是 LangSmith。                                                    |
+| B 站连接器（新增）               | `src/connectors/sources/bilibili.ts`                                       | 个人 wiki 的视频源：匿名抓元数据，登录抓字幕 + AI 摘要。纯 TypeScript、WBI 签名、无外部 CLI/MCP。详细教程见下。                                                               |
+| 全屏 TUI + 滚动                  | `src/cli/cli.tsx`、`src/cli/components/scroll-shell.tsx`                   | `fullscreen-ink` + `ink-scroll-view`（合计 0.5MB）进 alternate-screen，滚轮滚动，崩溃也能恢复屏幕。                                                                           |
+| 块状艺术字                       | `src/cli/components/header.tsx`                                            | ANSI-shadow `OPEN WIKI` 横幅，窄终端自动收起。                                                                                                                                |
 
 ### 体积
 
@@ -135,12 +138,12 @@ Fork 自 **langchain-ai/openwiki v0.9.0**（MIT）。上游生成并维护仓库
 
 **2. 开 DevTools。** `F12`（或 `Ctrl+Shift+I`）→ **Application → Storage → Cookies → `https://www.bilibili.com`**。
 
-**3. 复制三个 cookie 的值。** 在 cookie 表里找这三行，复制 *Value* 列：
+**3. 复制三个 cookie 的值。** 在 cookie 表里找这三行，复制 _Value_ 列：
 
-| Cookie | 环境变量 |
-| --- | --- |
-| `SESSDATA` | `OPENWIKI_BILIBILI_SESSDATA` |
-| `bili_jct` | `OPENWIKI_BILIBILI_BILI_JCT` |
+| Cookie       | 环境变量                       |
+| ------------ | ------------------------------ |
+| `SESSDATA`   | `OPENWIKI_BILIBILI_SESSDATA`   |
+| `bili_jct`   | `OPENWIKI_BILIBILI_BILI_JCT`   |
 | `DedeUserID` | `OPENWIKI_BILIBILI_DEDEUSERID` |
 
 `SESSDATA` 是 HttpOnly，控制台 `document.cookie` **看不到**它——Application 面板看得到。
@@ -163,6 +166,8 @@ OPENWIKI_BILIBILI_DEDEUSERID="粘贴值"
   "videos": ["BV1JCWY6xEZc"],
   "mids": [],
   "maxItemsPerMid": 10,
+  "maxItemsPerQuery": 5,
+  "queries": ["rust tutorial"],
   "includeAiSummary": true,
   "subtitleLanguages": ["zh-CN", "zh-Hans", "ai-zh", "en"]
 }
@@ -170,6 +175,7 @@ OPENWIKI_BILIBILI_DEDEUSERID="粘贴值"
 
 - `videos`：BV 号或完整视频 URL，指哪抓哪。
 - `mids`：UP 主 ID，自动展开其最近投稿（上限 `maxItemsPerMid`）。
+- `queries`：关键词搜索，每个词抓取排名靠前的视频（上限 `maxItemsPerQuery`）。宿主 Agent（Claude Code、Pi 及其他 MCP 集成）可直接调用 `openwiki_ingest_connector` 工具传 `videos`/`mids`/`queries`。
 - `includeAiSummary`：有 B 站官方 AI 结论就抓（需登录）。
 
 **6. 跑。**
@@ -189,6 +195,576 @@ node dist/cli/cli.js --init
 ```
 
 想替换上游全局命令就把它 link 成你的 `openwiki`。
+
+---
+
+## 日本語
+
+### この fork について
+
+**langchain-ai/openwiki v0.9.0**（MIT）から fork しました。上流はリポジトリ wiki（`openwiki/`）と個人知識 wiki（`~/.openwiki/wiki`）を、根拠付きの記述とともに生成・維持します。better openwiki は**それらの機能をすべて保持**し、重量・海外アカウント要件・使われない画面だけを削りました。上流で動いていたものは一つも削っていません。
+
+**命名：** リポジトリ名と npm パッケージ名は `better-openwiki` です。**すべてのコマンドは上流と完全に同一**です（`openwiki …`、同じフラグ、同じ MCP サーバー名）。CLI に `better` 接頭辞は一切ありません。また **Pi プラグイン**としてネイティブにインストールできます（package.json の `pi` フィールド：拡張 + skills）。例：`pi install npm:better-openwiki`。
+
+### 何を・どこで・なぜ変えたか
+
+| 変更                                      | 場所                                                                                                     | 理由                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 単一モデルエンジン：`ChatOpenAI` のみ残す | `src/agent/index.ts`（`createModel`）、`src/config/constants.ts`                                         | 上流は 5 社のベンダー SDK（Anthropic、Google、Bedrock、Vertex、OpenRouter）を同梱していましたが、そのプロトコル/認証は使いません。現在はすべての provider が 1 つのエンジン経由で OpenAI 互換 HTTP を話します。Anthropic/Gemini は公式互換エンドポイントのプリセットとして残ります。                                          |
+| models.dev 由来の凍結モデル catalog       | `src/config/models-catalog.json`、`scripts/sync-models.mjs`                                              | 288 provider / 約 7.5k モデル。ツール呼び出し対応のテキストモデルに絞り込み、ビルド時に埋め込みます。エンドユーザーは実行時に取得しません。メンテナーは `pnpm sync:models` で更新します。                                                                                                                                     |
+| 中国系 provider プリセット                | catalog + セットアップメニュー                                                                           | DeepSeek、Alibaba Bailian、Moonshot/Kimi、Z.ai、SiliconFlow、Volcengine、MiniMax、Qianfan、Tencent Hunyuan、Ollama — それぞれ専用の API キー環境変数を持つため、プリセットを切り替えても他のキーを上書きしません。                                                                                                            |
+| カスタム入口は 1 つ、常に最後             | `openai-compatible` プリセット                                                                           | 自作ゲートウェイ用：base URL + API キー + 自由入力のモデル ID。他の「カスタム」経路は存在しません。                                                                                                                                                                                                                           |
+| `/provider` と `/model` のフローを再設計  | `src/cli/components/chat.tsx`、`src/cli/app/app.tsx`                                                     | `/provider` はキーだけを保存します（Esc では何も書き込みません）。`/model` は実際にキーを持っている provider ごとにモデルをグループ表示し、続けて reasoning-effort メニューへ進みます。どのモデルを書いても必ず利用可能な provider が保存されるため、モデル ID を手動入力した後にヘッダーが `No` を表示することはありません。 |
+| デフォルト出力言語を設定可能              | `~/.openwiki/.env` の `OPENWIKI_LANGUAGE`、`src/agent/utils.ts`                                          | 優先順位：`--language` フラグ（その実行のみ）> リポジトリの最終更新記録 > env > `en`。フラグは設定を書き込みません。恒久的なデフォルトは自分で編集します。                                                                                                                                                                    |
+| テレメトリを完全削除                      | `src/telemetry/` はエラー分類のみ                                                                        | 上流は実行ごとに PostHog イベントを送信していました。この fork は一切送信しません。エラー分類ヘルパーは CLI が使うため残しました。                                                                                                                                                                                            |
+| LangSmith を根こそぎ削除                  | connector ディレクトリ、セットアップ手順、マスク付きキー入力、`LANGSMITH_*`/`LANGCHAIN_*` env キー、診断 | 使わない海外の観測 SaaS のために、セットアップ手順と env 書き込みが増えていました。`@langchain/*` エンジンパッケージは残します — これらは agent ランタイムであり、LangSmith ではありません。                                                                                                                                  |
+| Bilibili connector（新規）                | `src/connectors/sources/bilibili.ts`                                                                     | 個人 wiki 用の動画ソース：匿名でメタデータ、ログイン時は字幕 + AI 要約を取得します。純粋な TypeScript、WBI 署名リクエスト、外部 CLI や MCP は不要です。詳細なガイドは下記を参照してください。                                                                                                                                 |
+| スクロール付き全画面 TUI                  | `src/cli/cli.tsx`、`src/cli/components/scroll-shell.tsx`                                                 | `fullscreen-ink` + `ink-scroll-view`（合計 0.5 MB）による alternate-screen モード、マウスホイールスクロール、クラッシュ時も安全に画面を復元します。                                                                                                                                                                           |
+| ブロックアートロゴ                        | `src/cli/components/header.tsx`                                                                          | ANSI-shadow の `OPEN WIKI` バナー。狭いターミナルでは自動的に非表示になります。                                                                                                                                                                                                                                               |
+
+### サイズ
+
+上流のグローバルインストール：**356 MB**。この fork の本番依存：**180 MB**（+4 MB のビルド出力）— **176 MB 削減**。クリーンなディレクトリに本番依存のみをインストールして実測しました。`better-sqlite3`（11 MB）は残します：LangGraph のチェックポイント saver がこれを必要とし、Node 組み込みの `node:sqlite` では書き換えなしに代替できません。
+
+### Bilibili connector — 手順
+
+この connector は Bilibili 動画を個人 wiki に ingest します。匿名アクセスではタイトル、投稿者、説明、公開日を取得できます。**字幕と AI 要約にはログインセッションが必要**です。Bilibili は字幕 URL をログインユーザーにしか提供しないためです。
+
+**1. ブラウザでログインします。** Chromium/Chrome で <https://www.bilibili.com> を開いてログインします（モバイルアプリの QR コードでも構いません）。
+
+**2. DevTools を開きます。** `F12`（または `Ctrl+Shift+I`）を押し、**Application → Storage → Cookies → `https://www.bilibili.com`** へ進みます。
+
+**3. 3 つの cookie 値をコピーします。** cookie テーブルで次の行を見つけ、_Value_ 列をコピーします：
+
+| Cookie       | 環境変数                       |
+| ------------ | ------------------------------ |
+| `SESSDATA`   | `OPENWIKI_BILIBILI_SESSDATA`   |
+| `bili_jct`   | `OPENWIKI_BILIBILI_BILI_JCT`   |
+| `DedeUserID` | `OPENWIKI_BILIBILI_DEDEUSERID` |
+
+`SESSDATA` は HttpOnly なので、コンソールの `document.cookie` には**表示されません** — Application パネルには表示されます。
+
+**4. `~/.openwiki/.env` に書き込みます**（ファイルはモード 0600 で作成されます）：
+
+```bash
+OPENWIKI_BILIBILI_SESSDATA="paste-value-here"
+OPENWIKI_BILIBILI_BILI_JCT="paste-value-here"
+OPENWIKI_BILIBILI_DEDEUSERID="paste-value-here"
+```
+
+⚠️ これらの cookie は**あなたのログインセッションそのもの**です。パスワードと同じように扱ってください：チャット、issue、スクリーンショットには決して貼り付けないでください。
+
+**5. connector に取得対象を伝えます**：`~/.openwiki/connectors/bilibili/config.json`
+
+```json
+{
+  "enabled": true,
+  "videos": ["BV1JCWY6xEZc"],
+  "mids": [],
+  "maxItemsPerMid": 10,
+  "maxItemsPerQuery": 5,
+  "queries": ["rust tutorial"],
+  "includeAiSummary": true,
+  "subtitleLanguages": ["zh-CN", "zh-Hans", "ai-zh", "en"]
+}
+```
+
+- `videos`：BV ID または完全な動画 URL — 取得したい動画をそのまま指定します。
+- `mids`：投稿者 ID。connector は各投稿者の最近の投稿を展開します（上限 `maxItemsPerMid`）。
+- `includeAiSummary`：利用可能な場合は Bilibili 公式の AI 結論を取得します（ログインが必要）。
+
+**6. 実行します。**
+
+```bash
+openwiki ingest bilibili
+```
+
+各動画は個人 wiki の 1 つの Markdown ページになります：タイトル、URL、投稿者、公開時刻、説明、AI 要約、タイムスタンプ付き字幕（`[mm:ss] テキスト`、複数パートの動画はパートごとに分割）。さらに `bilibili-results.json` の実行レポートも出力されます。cookie がなくても実行は成功し、字幕にはログインが必要だと警告します — 黙って失敗することはありません。
+
+### ビルドと実行
+
+```bash
+pnpm install
+pnpm run build          # compiles dist/ and embeds the model catalog
+node dist/cli/cli.js --init
+```
+
+上流のグローバルインストールを置き換えたい場合は、これを自分の `openwiki` コマンドとしてリンクしてください。
+
+---
+
+## 한국어
+
+### 이 fork는 무엇인가
+
+**langchain-ai/openwiki v0.9.0**(MIT)에서 fork했습니다. 업스트림은 저장소 wiki(`openwiki/`)와 개인 지식 wiki(`~/.openwiki/wiki`)를 근거 기반 서술과 함께 생성하고 유지합니다. better openwiki는 **그 모든 기능을 그대로 유지**하면서 무게, 해외 계정 요구 사항, 죽은 화면만 덜어냈습니다. 업스트림에서 동작하던 것은 아무것도 잘라내지 않았습니다.
+
+**이름:** 저장소 이름과 npm 패키지 이름은 `better-openwiki`입니다. **모든 명령은 업스트림과 완전히 동일합니다**(`openwiki …`, 같은 플래그, 같은 MCP 서버 이름). CLI 어디에도 `better` 접두사는 없습니다. 또한 **Pi 플러그인**으로 네이티브 설치됩니다(package.json의 `pi` 필드: 확장 + skills). 예: `pi install npm:better-openwiki`.
+
+### 무엇을, 어디서, 왜 바꿨는가
+
+| 변경                                | 위치                                                                                      | 이유                                                                                                                                                                                                                                                                                              |
+| ----------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 단일 모델 엔진: `ChatOpenAI`만 남김 | `src/agent/index.ts`(`createModel`), `src/config/constants.ts`                            | 업스트림은 5개 벤더 SDK(Anthropic, Google, Bedrock, Vertex, OpenRouter)를 실었지만, 해당 프로토콜/인증은 전혀 쓰지 않습니다. 이제 모든 provider가 하나의 엔진을 통해 OpenAI 호환 HTTP로 통신합니다. Anthropic/Gemini는 공식 호환 엔드포인트 프리셋으로 남아 있습니다.                             |
+| models.dev 기반 고정 모델 catalog   | `src/config/models-catalog.json`, `scripts/sync-models.mjs`                               | 288개 provider / 약 7.5k개 모델 중 도구 호출을 지원하는 텍스트 모델만 걸러 빌드 시점에 내장합니다. 최종 사용자는 런타임에 가져오지 않습니다. 관리자는 `pnpm sync:models`로 갱신합니다.                                                                                                            |
+| 중국 provider 프리셋                | catalog + 설정 메뉴                                                                       | DeepSeek, Alibaba Bailian, Moonshot/Kimi, Z.ai, SiliconFlow, Volcengine, MiniMax, Qianfan, Tencent Hunyuan, Ollama — 각자 전용 API 키 환경 변수를 가지므로 프리셋을 바꿔도 다른 키를 덮어쓰지 않습니다.                                                                                           |
+| 커스텀 진입점은 하나, 항상 마지막   | `openai-compatible` 프리셋                                                                | 자체 게이트웨이용: base URL + API 키 + 자유 입력 모델 ID. 다른 "커스텀" 경로는 없습니다.                                                                                                                                                                                                          |
+| `/provider`와 `/model` 흐름 재작업  | `src/cli/components/chat.tsx`, `src/cli/app/app.tsx`                                      | `/provider`는 키만 저장합니다(Esc는 아무것도 기록하지 않습니다). `/model`은 실제로 키를 보유한 provider별로 모델을 묶어 보여준 뒤 reasoning-effort 메뉴로 이어집니다. 어떤 모델을 입력해도 항상 사용 가능한 provider가 저장되므로, 모델 ID를 직접 입력한 뒤 헤더에 `No`가 표시되는 일은 없습니다. |
+| 기본 출력 언어 설정 가능            | `~/.openwiki/.env`의 `OPENWIKI_LANGUAGE`, `src/agent/utils.ts`                            | 우선순위: `--language` 플래그(해당 실행만) > 저장소의 마지막 업데이트 기록 > env > `en`. 플래그는 설정을 기록하지 않습니다. 영구 기본값은 직접 파일을 수정합니다.                                                                                                                                 |
+| 텔레메트리 완전 제거                | `src/telemetry/`는 오류 분류만 남김                                                       | 업스트림은 실행마다 PostHog 이벤트를 보냈습니다. 이 fork는 어떤 것도 보내지 않습니다. 오류 분류 헬퍼는 CLI가 사용하므로 유지했습니다.                                                                                                                                                             |
+| LangSmith 뿌리째 제거               | connector 디렉터리, 설정 단계, 마스킹된 키 입력, `LANGSMITH_*`/`LANGCHAIN_*` env 키, 진단 | 쓰지 않는 해외 관측 SaaS 때문에 설정 단계와 env 기록만 늘었습니다. `@langchain/*` 엔진 패키지는 유지합니다 — 이것들은 agent 런타임이지 LangSmith가 아닙니다.                                                                                                                                      |
+| Bilibili connector(신규)            | `src/connectors/sources/bilibili.ts`                                                      | 개인 wiki용 동영상 소스: 익명으로 메타데이터, 로그인 시 자막 + AI 요약을 가져옵니다. 순수 TypeScript, WBI 서명 요청, 외부 CLI나 MCP 불필요. 자세한 안내는 아래를 참고하세요.                                                                                                                      |
+| 스크롤 지원 전체 화면 TUI           | `src/cli/cli.tsx`, `src/cli/components/scroll-shell.tsx`                                  | `fullscreen-ink` + `ink-scroll-view`(합계 0.5 MB)로 alternate-screen 모드, 마우스 휠 스크롤, 충돌 시에도 안전한 화면 복원.                                                                                                                                                                        |
+| 블록 아트 로고                      | `src/cli/components/header.tsx`                                                           | ANSI-shadow `OPEN WIKI` 배너. 좁은 터미널에서는 자동으로 숨겨집니다.                                                                                                                                                                                                                              |
+
+### 크기
+
+업스트림 전역 설치: **356 MB**. 이 fork의 프로덕션 의존성: **180 MB**(+4 MB 빌드 산출물) — **176 MB 절감**. 깨끗한 디렉터리에 프로덕션 의존성만 설치해 실측했습니다. `better-sqlite3`(11 MB)는 유지합니다: LangGraph 체크포인트 saver가 이를 필요로 하며, Node 내장 `node:sqlite`로는 재작성 없이 대체할 수 없습니다.
+
+### Bilibili connector — 단계별 안내
+
+이 connector는 Bilibili 동영상을 개인 wiki로 ingest합니다. 익명 접근으로는 제목, 업로더, 설명, 게시일을 가져올 수 있습니다. **자막과 AI 요약에는 로그인 세션이 필요합니다**. Bilibili는 로그인 사용자에게만 자막 URL을 제공하기 때문입니다.
+
+**1. 브라우저로 로그인합니다.** Chromium/Chrome에서 <https://www.bilibili.com>을 열고 로그인합니다(모바일 앱 QR 코드도 됩니다).
+
+**2. DevTools를 엽니다.** `F12`(또는 `Ctrl+Shift+I`)를 누르고 **Application → Storage → Cookies → `https://www.bilibili.com`**으로 이동합니다.
+
+**3. cookie 값 세 개를 복사합니다.** cookie 테이블에서 다음 행을 찾아 _Value_ 열을 복사합니다:
+
+| Cookie       | 환경 변수                      |
+| ------------ | ------------------------------ |
+| `SESSDATA`   | `OPENWIKI_BILIBILI_SESSDATA`   |
+| `bili_jct`   | `OPENWIKI_BILIBILI_BILI_JCT`   |
+| `DedeUserID` | `OPENWIKI_BILIBILI_DEDEUSERID` |
+
+`SESSDATA`는 HttpOnly이므로 콘솔의 `document.cookie`에는 **보이지 않습니다** — Application 패널에는 보입니다.
+
+**4. `~/.openwiki/.env`에 기록합니다**(파일은 0600 권한으로 생성됩니다):
+
+```bash
+OPENWIKI_BILIBILI_SESSDATA="paste-value-here"
+OPENWIKI_BILIBILI_BILI_JCT="paste-value-here"
+OPENWIKI_BILIBILI_DEDEUSERID="paste-value-here"
+```
+
+⚠️ 이 cookie들은 **곧 여러분의 로그인 세션**입니다. 비밀번호처럼 다루세요: 채팅, issue, 스크린샷에 절대 붙여넣지 마세요.
+
+**5. connector에 가져올 대상을 알려줍니다**: `~/.openwiki/connectors/bilibili/config.json`
+
+```json
+{
+  "enabled": true,
+  "videos": ["BV1JCWY6xEZc"],
+  "mids": [],
+  "maxItemsPerMid": 10,
+  "maxItemsPerQuery": 5,
+  "queries": ["rust tutorial"],
+  "includeAiSummary": true,
+  "subtitleLanguages": ["zh-CN", "zh-Hans", "ai-zh", "en"]
+}
+```
+
+- `videos`: BV ID 또는 전체 동영상 URL — 원하는 동영상만 지정합니다.
+- `mids`: 업로더 ID. connector가 각 업로더의 최근 업로드를 펼쳐 가져옵니다(상한 `maxItemsPerMid`).
+- `includeAiSummary`: 가능하면 Bilibili 공식 AI 결론을 가져옵니다(로그인 필요).
+
+**6. 실행합니다.**
+
+```bash
+openwiki ingest bilibili
+```
+
+각 동영상은 개인 wiki의 Markdown 페이지 하나가 됩니다: 제목, URL, 업로더, 게시 시각, 설명, AI 요약, 타임스탬프 자막(`[mm:ss] 텍스트`, 여러 파트 동영상은 파트별로 분할). 여기에 `bilibili-results.json` 실행 보고서가 더해집니다. cookie가 없어도 실행은 성공하며 자막에 로그인이 필요하다고 경고합니다 — 조용히 실패하는 일은 없습니다.
+
+### 빌드와 실행
+
+```bash
+pnpm install
+pnpm run build          # compiles dist/ and embeds the model catalog
+node dist/cli/cli.js --init
+```
+
+업스트림 전역 설치를 대체하려면 이것을 여러분의 `openwiki` 명령으로 링크하세요.
+
+---
+
+## Español
+
+### Qué es este fork
+
+Fork de **langchain-ai/openwiki v0.9.0** (MIT). El proyecto original genera y mantiene un wiki del repositorio (`openwiki/`) más un wiki de conocimiento personal (`~/.openwiki/wiki`) con afirmaciones respaldadas por evidencia. better openwiki conserva **todas y cada una de esas funciones** y elimina peso, la exigencia de cuentas extranjeras y las interfaces muertas. No se recortó nada que funcionara en el proyecto original.
+
+**Nomenclatura:** el repositorio y el paquete npm se llaman `better-openwiki`; **todos los comandos quedan exactamente igual que en el proyecto original** (`openwiki …`, mismas opciones, mismo nombre de servidor MCP). Ningún prefijo `better` en toda la CLI. También se instala de forma nativa como **plugin de Pi** (campo `pi` en package.json: extensión + skills), p. ej. `pi install npm:better-openwiki`.
+
+### Qué cambió, dónde y por qué
+
+| Cambio                                            | Dónde                                                                                                                                      | Por qué                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Motor de modelo único: solo queda `ChatOpenAI`    | `src/agent/index.ts` (`createModel`), `src/config/constants.ts`                                                                            | El proyecto original incluía 5 SDK de fabricantes (Anthropic, Google, Bedrock, Vertex, OpenRouter) para protocolos/autenticación que nunca usas. Ahora cada provider habla HTTP compatible con OpenAI a través de un único motor; Anthropic/Gemini sobreviven como preajustes oficiales de endpoints compatibles.                                   |
+| catalog de modelos congelado de models.dev        | `src/config/models-catalog.json`, `scripts/sync-models.mjs`                                                                                | 288 providers / ~7.5k modelos, filtrados a modelos de texto con llamada a herramientas, embebidos durante la compilación. Los usuarios finales nunca lo descargan en tiempo de ejecución; los mantenedores lo actualizan con `pnpm sync:models`.                                                                                                    |
+| Preajustes de provider chinos                     | catalog + menús de configuración                                                                                                           | DeepSeek, Alibaba Bailian, Moonshot/Kimi, Z.ai, SiliconFlow, Volcengine, MiniMax, Qianfan, Tencent Hunyuan, Ollama — cada uno con su propia variable de entorno para la clave de API, de modo que cambiar de preajuste nunca sobrescribe otra clave.                                                                                                |
+| Una única entrada personalizada, siempre al final | preajuste `openai-compatible`                                                                                                              | Tu propia pasarela: URL base + clave de API + ID de modelo de texto libre. No existe ninguna otra ruta «personalizada».                                                                                                                                                                                                                             |
+| Flujo de `/provider` y `/model` rediseñado        | `src/cli/components/chat.tsx`, `src/cli/app/app.tsx`                                                                                       | `/provider` solo guarda una clave (Esc no escribe nada); `/model` lista los modelos agrupados por los providers para los que realmente tienes clave y luego encadena el menú de esfuerzo de razonamiento. Escribir cualquier modelo siempre persiste un provider utilizable, por lo que la cabecera nunca muestra `No` tras un ID de modelo manual. |
+| Idioma de salida predeterminado configurable      | `OPENWIKI_LANGUAGE` en `~/.openwiki/.env`, `src/agent/utils.ts`                                                                            | Precedencia: opción `--language` (solo esta ejecución) > registro de la última actualización del repositorio > env > `en`. La opción nunca escribe la configuración; los valores predeterminados permanentes los editas tú.                                                                                                                         |
+| Telemetría eliminada por completo                 | `src/telemetry/` reducido a la taxonomía de errores                                                                                        | El proyecto original enviaba un evento de PostHog por ejecución. Este fork no envía nada, nunca. Se conservaron las utilidades de clasificación de errores porque la CLI las usa.                                                                                                                                                                   |
+| LangSmith eliminado de raíz                       | directorio del connector, paso de configuración, entrada de clave enmascarada, claves de entorno `LANGSMITH_*`/`LANGCHAIN_*`, diagnósticos | Un SaaS extranjero de observabilidad opcional añadía un paso de configuración y escrituras en env para un servicio que no usas. Los paquetes de motor `@langchain/*` se mantienen: son el entorno de ejecución del agente, no LangSmith.                                                                                                            |
+| connector Bilibili (nuevo)                        | `src/connectors/sources/bilibili.ts`                                                                                                       | Fuente de vídeos para el wiki personal: metadatos de forma anónima, subtítulos + resumen de IA con sesión iniciada. TypeScript puro, peticiones firmadas con WBI, sin CLI externa ni MCP. Consulta la guía detallada más abajo.                                                                                                                     |
+| TUI a pantalla completa con desplazamiento        | `src/cli/cli.tsx`, `src/cli/components/scroll-shell.tsx`                                                                                   | Modo de pantalla alternativa mediante `fullscreen-ink` + `ink-scroll-view` (0.5 MB en total), desplazamiento con la rueda del ratón, restauración de pantalla a prueba de fallos.                                                                                                                                                                   |
+| Logotipo de arte en bloques                       | `src/cli/components/header.tsx`                                                                                                            | Banner `OPEN WIKI` con sombra ANSI, se oculta automáticamente en terminales estrechas.                                                                                                                                                                                                                                                              |
+
+### Tamaño
+
+Instalación global del proyecto original: **356 MB**. Dependencias de producción de este fork: **180 MB** (+4 MB de salida de compilación) — **176 MB ahorrados**, medidos instalando solo las dependencias de producción en un directorio limpio. `better-sqlite3` (11 MB) se mantiene: el saver de checkpoints de LangGraph lo requiere y el `node:sqlite` integrado de Node no puede sustituir ese paquete sin una reescritura.
+
+### Connector Bilibili — paso a paso
+
+El connector realiza el ingest de vídeos de Bilibili en tu wiki personal. El acceso anónimo obtiene títulos, autores de las subidas, descripciones y fechas de publicación. **Los subtítulos y el resumen de IA requieren tu sesión iniciada**, porque Bilibili solo sirve las URL de subtítulos a usuarios con sesión iniciada.
+
+**1. Inicia sesión con tu navegador.** Abre <https://www.bilibili.com> en Chromium/Chrome e inicia sesión (el código QR de la app móvil sirve).
+
+**2. Abre DevTools.** Pulsa `F12` (o `Ctrl+Shift+I`) y ve a **Application → Storage → Cookies → `https://www.bilibili.com`**.
+
+**3. Copia tres valores de cookie.** En la tabla de cookies, localiza y copia la columna _Value_ de:
+
+| Cookie       | Variable de entorno            |
+| ------------ | ------------------------------ |
+| `SESSDATA`   | `OPENWIKI_BILIBILI_SESSDATA`   |
+| `bili_jct`   | `OPENWIKI_BILIBILI_BILI_JCT`   |
+| `DedeUserID` | `OPENWIKI_BILIBILI_DEDEUSERID` |
+
+`SESSDATA` es HttpOnly, por lo que `document.cookie` en la consola **no** lo mostrará; el panel Application sí.
+
+**4. Colócalos en `~/.openwiki/.env`** (el archivo se crea con modo 0600):
+
+```bash
+OPENWIKI_BILIBILI_SESSDATA="paste-value-here"
+OPENWIKI_BILIBILI_BILI_JCT="paste-value-here"
+OPENWIKI_BILIBILI_DEDEUSERID="paste-value-here"
+```
+
+⚠️ Estas cookies **son tu sesión iniciada**. Trátalas como contraseñas: nunca las pegues en chats, issues o capturas de pantalla.
+
+**5. Indica al connector qué obtener** en `~/.openwiki/connectors/bilibili/config.json`:
+
+```json
+{
+  "enabled": true,
+  "videos": ["BV1JCWY6xEZc"],
+  "mids": [],
+  "maxItemsPerMid": 10,
+  "maxItemsPerQuery": 5,
+  "queries": ["rust tutorial"],
+  "includeAiSummary": true,
+  "subtitleLanguages": ["zh-CN", "zh-Hans", "ai-zh", "en"]
+}
+```
+
+- `videos`: ID BV o URL completas de vídeos — exactamente los vídeos que quieras.
+- `mids`: ID de autores; el connector expande las subidas recientes de cada autor (hasta `maxItemsPerMid`).
+- `includeAiSummary`: obtiene la conclusión de IA propia de Bilibili cuando está disponible (requiere sesión iniciada).
+
+**6. Ejecútalo.**
+
+```bash
+openwiki ingest bilibili
+```
+
+Cada vídeo se convierte en una página Markdown en tu wiki personal: título, URL, autor, fecha de publicación, descripción, resumen de IA y subtítulos con marcas de tiempo (`[mm:ss] text`, los vídeos de varias partes se dividen por parte), además de un informe de ejecución `bilibili-results.json`. Sin cookies la ejecución también termina con éxito y avisa de que los subtítulos requieren sesión iniciada; nunca falla en silencio.
+
+### Compilación y ejecución
+
+```bash
+pnpm install
+pnpm run build          # compiles dist/ and embeds the model catalog
+node dist/cli/cli.js --init
+```
+
+Enlázalo como tu comando `openwiki` si quieres que sustituya la instalación global del proyecto original.
+
+---
+
+## Français
+
+### Ce qu'est ce fork
+
+Fork de **langchain-ai/openwiki v0.9.0** (MIT). Le projet amont génère et maintient un wiki du dépôt (`openwiki/`) ainsi qu'un wiki de connaissances personnel (`~/.openwiki/wiki`) avec des affirmations étayées par des preuves. better openwiki conserve **chacune de ces fonctionnalités** et retire du poids, les exigences de comptes étrangers et les interfaces mortes. Rien de ce qui fonctionnait en amont n'a été supprimé.
+
+**Nommage :** le dépôt et le paquet npm s'appellent `better-openwiki` ; **toutes les commandes restent exactement celles du projet amont** (`openwiki …`, mêmes options, même nom de serveur MCP). Aucun préfixe `better` dans toute la CLI. Il s'installe aussi nativement comme **plugin Pi** (champ `pi` dans package.json : extension + skills), p. ex. `pi install npm:better-openwiki`.
+
+### Ce qui a changé, où et pourquoi
+
+| Changement                                           | Où                                                                                                                                       | Pourquoi                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Moteur de modèle unique : seul `ChatOpenAI` subsiste | `src/agent/index.ts` (`createModel`), `src/config/constants.ts`                                                                          | Le projet amont livrait 5 SDK de fournisseurs (Anthropic, Google, Bedrock, Vertex, OpenRouter) pour des protocoles/authentifications que vous n'utilisez jamais. Chaque provider parle désormais HTTP compatible OpenAI via un seul moteur ; Anthropic/Gemini subsistent comme préréglages officiels d'endpoints compatibles.                     |
+| catalog de modèles figé issu de models.dev           | `src/config/models-catalog.json`, `scripts/sync-models.mjs`                                                                              | 288 providers / ~7.5k modèles, filtrés aux modèles de texte avec appel d'outils, intégrés à la compilation. Les utilisateurs finaux ne le téléchargent jamais à l'exécution ; les mainteneurs le rafraîchissent avec `pnpm sync:models`.                                                                                                          |
+| Préréglages de provider chinois                      | catalog + menus de configuration                                                                                                         | DeepSeek, Alibaba Bailian, Moonshot/Kimi, Z.ai, SiliconFlow, Volcengine, MiniMax, Qianfan, Tencent Hunyuan, Ollama — chacun avec sa propre variable d'environnement de clé API, si bien changer de préréglage n'écrase jamais une autre clé.                                                                                                      |
+| Une seule entrée personnalisée, toujours en dernier  | préréglage `openai-compatible`                                                                                                           | Votre propre passerelle : URL de base + clé API + ID de modèle en texte libre. Aucun autre chemin « personnalisé » n'existe.                                                                                                                                                                                                                      |
+| Flux `/provider` et `/model` repensé                 | `src/cli/components/chat.tsx`, `src/cli/app/app.tsx`                                                                                     | `/provider` ne stocke qu'une clé (Esc n'écrit rien) ; `/model` liste les modèles groupés par les providers pour lesquels vous avez réellement une clé, puis enchaîne le menu d'effort de raisonnement. Écrire n'importe quel modèle persiste toujours un provider utilisable : l'en-tête n'affiche donc jamais `No` après un ID de modèle manuel. |
+| Langue de sortie par défaut configurable             | `OPENWIKI_LANGUAGE` dans `~/.openwiki/.env`, `src/agent/utils.ts`                                                                        | Priorité : option `--language` (cette exécution uniquement) > dernier enregistrement de mise à jour du dépôt > env > `en`. L'option n'écrit jamais la configuration ; c'est à vous de modifier les valeurs par défaut permanentes.                                                                                                                |
+| Télémétrie entièrement supprimée                     | `src/telemetry/` réduit à la taxonomie d'erreurs                                                                                         | Le projet amont envoyait un événement PostHog par exécution. Ce fork n'envoie rien, jamais. Les utilitaires de classification d'erreurs ont été conservés car la CLI les utilise.                                                                                                                                                                 |
+| LangSmith supprimé de fond en comble                 | répertoire du connector, étape de configuration, saisie masquée de la clé, clés d'environnement `LANGSMITH_*`/`LANGCHAIN_*`, diagnostics | Un SaaS d'observabilité étranger optionnel ajoutait une étape de configuration et des écritures d'env pour un service que vous n'utilisez pas. Les paquets moteur `@langchain/*` restent : ce sont l'environnement d'exécution de l'agent, pas LangSmith.                                                                                         |
+| connector Bilibili (nouveau)                         | `src/connectors/sources/bilibili.ts`                                                                                                     | Source de vidéos pour le wiki personnel : métadonnées anonymement, sous-titres + résumé IA une fois connecté. TypeScript pur, requêtes signées WBI, aucune CLI externe ni MCP. Voir le guide détaillé ci-dessous.                                                                                                                                 |
+| TUI plein écran avec défilement                      | `src/cli/cli.tsx`, `src/cli/components/scroll-shell.tsx`                                                                                 | Mode écran alternatif via `fullscreen-ink` + `ink-scroll-view` (0.5 MB au total), défilement à la molette, restauration de l'écran résistante aux plantages.                                                                                                                                                                                      |
+| Logo en art de blocs                                 | `src/cli/components/header.tsx`                                                                                                          | Bannière `OPEN WIKI` en ombre ANSI, masquée automatiquement sur les terminaux étroits.                                                                                                                                                                                                                                                            |
+
+### Taille
+
+Installation globale du projet amont : **356 MB**. Dépendances de production de ce fork : **180 MB** (+4 MB de sortie de build) — **176 MB économisés**, mesurés en installant uniquement les dépendances de production dans un répertoire propre. `better-sqlite3` (11 MB) est conservé : le saver de checkpoints de LangGraph l'exige et le `node:sqlite` intégré de Node ne peut pas remplacer ce paquet sans une réécriture.
+
+### Connector Bilibili — pas à pas
+
+Le connector réalise l'ingest des vidéos Bilibili dans votre wiki personnel. L'accès anonyme récupère les titres, les auteurs des mises en ligne, les descriptions et les dates de publication. **Les sous-titres et le résumé IA nécessitent votre session de connexion**, car Bilibili ne sert les URL de sous-titres qu'aux utilisateurs connectés.
+
+**1. Connectez-vous avec votre navigateur.** Ouvrez <https://www.bilibili.com> dans Chromium/Chrome et connectez-vous (le code QR de l'application mobile convient).
+
+**2. Ouvrez DevTools.** Appuyez sur `F12` (ou `Ctrl+Shift+I`), puis allez dans **Application → Storage → Cookies → `https://www.bilibili.com`**.
+
+**3. Copiez trois valeurs de cookie.** Dans le tableau des cookies, repérez et copiez la colonne _Value_ de :
+
+| Cookie       | Variable d'environnement       |
+| ------------ | ------------------------------ |
+| `SESSDATA`   | `OPENWIKI_BILIBILI_SESSDATA`   |
+| `bili_jct`   | `OPENWIKI_BILIBILI_BILI_JCT`   |
+| `DedeUserID` | `OPENWIKI_BILIBILI_DEDEUSERID` |
+
+`SESSDATA` est HttpOnly : `document.cookie` dans la console ne le montrera **pas** — le panneau Application, si.
+
+**4. Placez-les dans `~/.openwiki/.env`** (le fichier est créé avec le mode 0600) :
+
+```bash
+OPENWIKI_BILIBILI_SESSDATA="paste-value-here"
+OPENWIKI_BILIBILI_BILI_JCT="paste-value-here"
+OPENWIKI_BILIBILI_DEDEUSERID="paste-value-here"
+```
+
+⚠️ Ces cookies **sont votre session de connexion**. Traitez-les comme des mots de passe : ne les collez jamais dans des chats, des issues ou des captures d'écran.
+
+**5. Indiquez au connector quoi récupérer** dans `~/.openwiki/connectors/bilibili/config.json` :
+
+```json
+{
+  "enabled": true,
+  "videos": ["BV1JCWY6xEZc"],
+  "mids": [],
+  "maxItemsPerMid": 10,
+  "maxItemsPerQuery": 5,
+  "queries": ["rust tutorial"],
+  "includeAiSummary": true,
+  "subtitleLanguages": ["zh-CN", "zh-Hans", "ai-zh", "en"]
+}
+```
+
+- `videos` : ID BV ou URL complètes de vidéos — exactement les vidéos que vous voulez.
+- `mids` : identifiants des auteurs ; le connector développe les mises en ligne récentes de chaque auteur (jusqu'à `maxItemsPerMid`).
+- `includeAiSummary` : récupère la conclusion IA propre à Bilibili lorsqu'elle est disponible (connexion requise).
+
+**6. Lancez-le.**
+
+```bash
+openwiki ingest bilibili
+```
+
+Chaque vidéo devient une page Markdown dans votre wiki personnel : titre, URL, auteur, date de publication, description, résumé IA et sous-titres horodatés (`[mm:ss] text`, les vidéos en plusieurs parties sont découpées par partie), plus un rapport d'exécution `bilibili-results.json`. Sans cookies, l'exécution réussit quand même et avertit que les sous-titres nécessitent une connexion — elle n'échoue jamais silencieusement.
+
+### Compilation et exécution
+
+```bash
+pnpm install
+pnpm run build          # compiles dist/ and embeds the model catalog
+node dist/cli/cli.js --init
+```
+
+Liez-le comme commande `openwiki` si vous voulez qu'il remplace l'installation globale du projet amont.
+
+---
+
+## Deutsch
+
+### Was dieser Fork ist
+
+Geforkt von **langchain-ai/openwiki v0.9.0** (MIT). Upstream erzeugt und pflegt ein Repository-Wiki (`openwiki/`) sowie ein persönliches Wissens-Wiki (`~/.openwiki/wiki`) mit belegten Aussagen. better openwiki behält **jede einzelne dieser Funktionen** und entfernt Gewicht, die Notwendigkeit ausländischer Konten und tote Oberflächen. Nichts, was Upstream funktionierte, wurde gestrichen.
+
+**Namensgebung:** Repository und npm-Paket heißen `better-openwiki`; **alle Befehle bleiben exakt wie Upstream** (`openwiki …`, gleiche Flags, gleicher MCP-Servername). Nirgendwo in der CLI ein `better`-Präfix. Es lässt sich zudem nativ als **Pi-Plugin** installieren (`pi`-Feld in package.json: Extension + Skills), z. B. `pi install npm:better-openwiki`.
+
+### Was geändert wurde, wo und warum
+
+| Änderung                                            | Ort                                                                                                                | Grund                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Eine einzige Modell-Engine: nur `ChatOpenAI` bleibt | `src/agent/index.ts` (`createModel`), `src/config/constants.ts`                                                    | Upstream lieferte 5 Anbieter-SDKs (Anthropic, Google, Bedrock, Vertex, OpenRouter) für Protokolle/Authentifizierung, die Sie nie verwenden. Jeder Provider spricht nun über eine Engine OpenAI-kompatibles HTTP; Anthropic/Gemini bleiben als offizielle Presets für kompatible Endpunkte erhalten.                                                       |
+| Eingefrorener Catalog der Modelle von models.dev    | `src/config/models-catalog.json`, `scripts/sync-models.mjs`                                                        | 288 Provider / ~7.5k Modelle, gefiltert auf Textmodelle mit Tool-Calling, zur Build-Zeit eingebettet. Endanwender laden ihn nie zur Laufzeit; Maintainer aktualisieren mit `pnpm sync:models`.                                                                                                                                                            |
+| Chinesische Provider-Presets                        | Catalog + Setup-Menüs                                                                                              | DeepSeek, Alibaba Bailian, Moonshot/Kimi, Z.ai, SiliconFlow, Volcengine, MiniMax, Qianfan, Tencent Hunyuan, Ollama — jeder mit eigener API-Key-Umgebungsvariable, sodass ein Preset-Wechsel nie einen anderen Key überschreibt.                                                                                                                           |
+| Ein einziger Custom-Eintrag, immer zuletzt          | Preset `openai-compatible`                                                                                         | Ihr eigenes Gateway: Base-URL + API-Key + frei eingegebene Modell-ID. Weitere „Custom“-Pfade existieren nicht.                                                                                                                                                                                                                                            |
+| Überarbeiteter Ablauf von `/provider` und `/model`  | `src/cli/components/chat.tsx`, `src/cli/app/app.tsx`                                                               | `/provider` speichert nur einen Key (Esc schreibt nichts); `/model` listet Modelle gruppiert nach den Providern, für die Sie tatsächlich Keys haben, und verkettet dann das Reasoning-Effort-Menü. Das Eintragen eines beliebigen Modells speichert immer einen nutzbaren Provider, sodass die Kopfzeile nach einer manuellen Modell-ID nie `No` anzeigt. |
+| Konfigurierbare Standard-Ausgabesprache             | `OPENWIKI_LANGUAGE` in `~/.openwiki/.env`, `src/agent/utils.ts`                                                    | Vorrang: `--language`-Flag (nur dieser Lauf) > letzter Update-Eintrag des Repos > env > `en`. Das Flag schreibt nie Konfiguration; dauerhafte Defaults bearbeiten Sie selbst.                                                                                                                                                                             |
+| Telemetrie vollständig entfernt                     | `src/telemetry/` reduziert auf Fehler-Taxonomie                                                                    | Upstream sendete pro Lauf ein PostHog-Event. Dieser Fork sendet niemals etwas. Helfer zur Fehlerklassifizierung wurden behalten, weil die CLI sie verwendet.                                                                                                                                                                                              |
+| LangSmith mit Stumpf und Stiel entfernt             | Connector-Verzeichnis, Setup-Schritt, maskierte Key-Eingabe, `LANGSMITH_*`/`LANGCHAIN_*`-env-Schlüssel, Diagnostik | Ein optionaler ausländischer Observability-SaaS fügte einen Setup-Schritt und env-Schreibvorgänge für einen Dienst hinzu, den Sie nicht nutzen. Die `@langchain/*`-Engine-Pakete bleiben — sie sind die Agent-Runtime, nicht LangSmith.                                                                                                                   |
+| Bilibili-Connector (neu)                            | `src/connectors/sources/bilibili.ts`                                                                               | Personal-Wiki-Quelle für Videos: Metadaten anonym, Untertitel + AI-Zusammenfassung bei Anmeldung. Reines TypeScript, WBI-signierte Anfragen, kein externes CLI oder MCP. Siehe die detaillierte Anleitung unten.                                                                                                                                          |
+| Vollbild-TUI mit Scrollen                           | `src/cli/cli.tsx`, `src/cli/components/scroll-shell.tsx`                                                           | Alternate-Screen-Modus über `fullscreen-ink` + `ink-scroll-view` (zusammen 0.5 MB), Mausrad-Scrollen, absturzsichere Bildschirm-Wiederherstellung.                                                                                                                                                                                                        |
+| Block-Art-Logo                                      | `src/cli/components/header.tsx`                                                                                    | ANSI-shadow-Banner `OPEN WIKI`, auf schmalen Terminals automatisch ausgeblendet.                                                                                                                                                                                                                                                                          |
+
+### Größe
+
+Globale Upstream-Installation: **356 MB**. Produktionsabhängigkeiten dieses Forks: **180 MB** (+4 MB Build-Ausgabe) — **176 MB gespart**, gemessen durch Installation ausschließlich der Produktionsabhängigkeiten in ein leeres Verzeichnis. `better-sqlite3` (11 MB) bleibt: Der LangGraph-Checkpoint-Saver benötigt es, und Nodes eingebautes `node:sqlite` kann dieses Paket ohne einen Rewrite nicht ersetzen.
+
+### Bilibili-Connector — Schritt für Schritt
+
+Der Connector nimmt Bilibili-Videos per ingest in Ihr persönliches Wiki auf. Anonymer Zugriff holt Titel, Uploader, Beschreibungen und Veröffentlichungsdaten. **Untertitel und die AI-Zusammenfassung erfordern Ihre Login-Session**, denn Bilibili liefert Untertitel-URLs nur an angemeldete Nutzer.
+
+**1. Melden Sie sich im Browser an.** Öffnen Sie <https://www.bilibili.com> in Chromium/Chrome und melden Sie sich an (QR-Code aus der mobilen App genügt).
+
+**2. Öffnen Sie DevTools.** Drücken Sie `F12` (oder `Ctrl+Shift+I`), gehen Sie zu **Application → Storage → Cookies → `https://www.bilibili.com`**.
+
+**3. Kopieren Sie drei Cookie-Werte.** Suchen Sie in der Cookie-Tabelle die folgenden Zeilen und kopieren Sie die Spalte _Value_:
+
+| Cookie       | Umgebungsvariable              |
+| ------------ | ------------------------------ |
+| `SESSDATA`   | `OPENWIKI_BILIBILI_SESSDATA`   |
+| `bili_jct`   | `OPENWIKI_BILIBILI_BILI_JCT`   |
+| `DedeUserID` | `OPENWIKI_BILIBILI_DEDEUSERID` |
+
+`SESSDATA` ist HttpOnly, daher zeigt `document.cookie` in der Konsole es **nicht** an — das Application-Panel schon.
+
+**4. Tragen Sie sie in `~/.openwiki/.env` ein** (die Datei wird mit Modus 0600 erstellt):
+
+```bash
+OPENWIKI_BILIBILI_SESSDATA="paste-value-here"
+OPENWIKI_BILIBILI_BILI_JCT="paste-value-here"
+OPENWIKI_BILIBILI_DEDEUSERID="paste-value-here"
+```
+
+⚠️ Diese Cookies **sind Ihre Login-Session**. Behandeln Sie sie wie Passwörter: Fügen Sie sie nie in Chats, Issues oder Screenshots ein.
+
+**5. Sagen Sie dem Connector, was er abrufen soll** in `~/.openwiki/connectors/bilibili/config.json`:
+
+```json
+{
+  "enabled": true,
+  "videos": ["BV1JCWY6xEZc"],
+  "mids": [],
+  "maxItemsPerMid": 10,
+  "maxItemsPerQuery": 5,
+  "queries": ["rust tutorial"],
+  "includeAiSummary": true,
+  "subtitleLanguages": ["zh-CN", "zh-Hans", "ai-zh", "en"]
+}
+```
+
+- `videos`: BV-IDs oder vollständige Video-URLs — genau die Videos, die Sie wollen.
+- `mids`: Uploader-IDs; der Connector erweitert die neuesten Uploads jedes Uploaders (bis zu `maxItemsPerMid`).
+- `includeAiSummary`: holt Bilibilis eigenes AI-Fazit, sofern verfügbar (Anmeldung erforderlich).
+
+**6. Führen Sie es aus.**
+
+```bash
+openwiki ingest bilibili
+```
+
+Jedes Video wird zu einer Markdown-Seite in Ihrem persönlichen Wiki: Titel, URL, Uploader, Veröffentlichungszeit, Beschreibung, AI-Zusammenfassung und Untertitel mit Zeitstempeln (`[mm:ss] text`, mehrteilige Videos pro Teil aufgeteilt), dazu ein Laufbericht `bilibili-results.json`. Ohne Cookies gelingt der Lauf trotzdem und warnt, dass Untertitel eine Anmeldung erfordern — er schlägt nie stillschweigend fehl.
+
+### Kompilieren & Ausführen
+
+```bash
+pnpm install
+pnpm run build          # compiles dist/ and embeds the model catalog
+node dist/cli/cli.js --init
+```
+
+Verlinken Sie es als Ihren `openwiki`-Befehl, wenn es die globale Upstream-Installation ersetzen soll.
+
+---
+
+## Русский
+
+### Что это за fork
+
+Fork от **langchain-ai/openwiki v0.9.0** (MIT). Upstream генерирует и поддерживает wiki репозитория (`openwiki/`) и личную wiki знаний (`~/.openwiki/wiki`) с утверждениями, подкреплёнными доказательствами. better openwiki сохраняет **все эти функции** и убирает лишний вес, обязательные зарубежные аккаунты и мёртвые элементы интерфейса. Ничего, что работало в upstream, не удалено.
+
+**Именование:** репозиторий и npm-пакет называются `better-openwiki`; **все команды остаются точно такими же, как в upstream** (`openwiki …`, те же флаги, то же имя MCP-сервера). Никакого префикса `better` нигде в CLI. Он также нативно устанавливается как **Pi-плагин** (поле `pi` в package.json: extension + skills), например `pi install npm:better-openwiki`.
+
+### Что изменено, где и почему
+
+| Изменение                                           | Где                                                                                                         | Почему                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Единый движок моделей: остаётся только `ChatOpenAI` | `src/agent/index.ts` (`createModel`), `src/config/constants.ts`                                             | Upstream поставлял 5 SDK производителей (Anthropic, Google, Bedrock, Vertex, OpenRouter) для протоколов/авторизации, которые вы никогда не используете. Теперь каждый provider говорит по OpenAI-совместимому HTTP через один движок; Anthropic/Gemini сохраняются как официальные пресеты совместимых endpoint.                               |
+| Замороженный catalog моделей с models.dev           | `src/config/models-catalog.json`, `scripts/sync-models.mjs`                                                 | 288 provider / ~7.5k моделей, отфильтрованы до текстовых моделей с tool-calling, встроены на этапе сборки. Конечные пользователи никогда не загружают его во время выполнения; мейнтейнеры обновляют через `pnpm sync:models`.                                                                                                                 |
+| Пресеты китайских provider                          | catalog + меню setup                                                                                        | DeepSeek, Alibaba Bailian, Moonshot/Kimi, Z.ai, SiliconFlow, Volcengine, MiniMax, Qianfan, Tencent Hunyuan, Ollama — у каждого своя переменная окружения для API-ключа, поэтому переключение пресетов никогда не перезаписывает чужой ключ.                                                                                                    |
+| Единственная запись custom, всегда последняя        | пресет `openai-compatible`                                                                                  | Ваш собственный шлюз: base URL + API-ключ + ID модели произвольным текстом. Других путей «custom» не существует.                                                                                                                                                                                                                               |
+| Переработанный порядок `/provider` и `/model`       | `src/cli/components/chat.tsx`, `src/cli/app/app.tsx`                                                        | `/provider` сохраняет только ключ (Esc ничего не записывает); `/model` перечисляет модели, сгруппированные по provider, для которых у вас действительно есть ключи, затем подключает меню reasoning-effort. Запись любой модели всегда сохраняет рабочий provider, поэтому заголовок никогда не показывает `No` после ручного ввода ID модели. |
+| Настраиваемый язык вывода по умолчанию              | `OPENWIKI_LANGUAGE` в `~/.openwiki/.env`, `src/agent/utils.ts`                                              | Приоритет: флаг `--language` (только этот запуск) > запись последнего обновления репозитория > env > `en`. Флаг никогда не записывает конфигурацию; постоянные значения по умолчанию вы редактируете сами.                                                                                                                                     |
+| Телеметрия удалена полностью                        | `src/telemetry/` сведена к таксономии ошибок                                                                | Upstream отправлял событие PostHog при каждом запуске. Этот fork не отправляет ничего и никогда. Вспомогательные функции классификации ошибок сохранены, так как их использует CLI.                                                                                                                                                            |
+| LangSmith удалён с корнем                           | каталог connector, шаг setup, ввод ключа с маской, ключи окружения `LANGSMITH_*`/`LANGCHAIN_*`, диагностика | Необязательный зарубежный SaaS для observability добавлял шаг setup и записи в env для сервиса, которым вы не пользуетесь. Пакеты движка `@langchain/*` остаются — это runtime агента, а не LangSmith.                                                                                                                                         |
+| Bilibili connector (новый)                          | `src/connectors/sources/bilibili.ts`                                                                        | Источник видео для личного wiki: метаданные анонимно, субтитры + AI-сводка при входе. Чистый TypeScript, запросы с WBI-подписью, без внешних CLI или MCP. Подробное руководство ниже.                                                                                                                                                          |
+| Полноэкранный TUI с прокруткой                      | `src/cli/cli.tsx`, `src/cli/components/scroll-shell.tsx`                                                    | Режим alternate-screen через `fullscreen-ink` + `ink-scroll-view` (0.5 MB вместе), прокрутка колесом мыши, восстановление экрана после сбоя.                                                                                                                                                                                                   |
+| Логотип в стиле block-art                           | `src/cli/components/header.tsx`                                                                             | Баннер `OPEN WIKI` в стиле ANSI-shadow, автоматически скрывается на узких терминалах.                                                                                                                                                                                                                                                          |
+
+### Размер
+
+Глобальная установка upstream: **356 MB**. Production-зависимости этого fork: **180 MB** (+4 MB результатов сборки) — **сэкономлено 176 MB**, измерено установкой только production-зависимостей в чистый каталог. `better-sqlite3` (11 MB) остаётся: checkpoint saver LangGraph требует его, а встроенный в Node `node:sqlite` не может заменить этот пакет без переписывания.
+
+### Bilibili connector — шаг за шагом
+
+Connector выполняет ingest видео Bilibili в ваше личное wiki. Анонимный доступ получает названия, авторов, описания и даты публикации. **Субтитры и AI-сводка требуют вашей сессии входа**, потому что Bilibili выдаёт URL субтитров только вошедшим пользователям.
+
+**1. Войдите через браузер.** Откройте <https://www.bilibili.com> в Chromium/Chrome и войдите (QR-код из мобильного приложения подойдёт).
+
+**2. Откройте DevTools.** Нажмите `F12` (или `Ctrl+Shift+I`), перейдите в **Application → Storage → Cookies → `https://www.bilibili.com`**.
+
+**3. Скопируйте три значения cookie.** В таблице cookie найдите и скопируйте столбец _Value_ для:
+
+| Cookie       | Переменная окружения           |
+| ------------ | ------------------------------ |
+| `SESSDATA`   | `OPENWIKI_BILIBILI_SESSDATA`   |
+| `bili_jct`   | `OPENWIKI_BILIBILI_BILI_JCT`   |
+| `DedeUserID` | `OPENWIKI_BILIBILI_DEDEUSERID` |
+
+`SESSDATA` имеет флаг HttpOnly, поэтому `document.cookie` в консоли его **не** покажет — а панель Application покажет.
+
+**4. Поместите их в `~/.openwiki/.env`** (файл создаётся с правами 0600):
+
+```bash
+OPENWIKI_BILIBILI_SESSDATA="paste-value-here"
+OPENWIKI_BILIBILI_BILI_JCT="paste-value-here"
+OPENWIKI_BILIBILI_DEDEUSERID="paste-value-here"
+```
+
+⚠️ Эти cookie **и есть ваша сессия входа**. Обращайтесь с ними как с паролями: никогда не вставляйте их в чаты, issues или скриншоты.
+
+**5. Укажите connector, что загружать** в `~/.openwiki/connectors/bilibili/config.json`:
+
+```json
+{
+  "enabled": true,
+  "videos": ["BV1JCWY6xEZc"],
+  "mids": [],
+  "maxItemsPerMid": 10,
+  "maxItemsPerQuery": 5,
+  "queries": ["rust tutorial"],
+  "includeAiSummary": true,
+  "subtitleLanguages": ["zh-CN", "zh-Hans", "ai-zh", "en"]
+}
+```
+
+- `videos`: BV ID или полные URL видео — именно те видео, которые вам нужны.
+- `mids`: ID авторов; connector разворачивает недавние загрузки каждого автора (до `maxItemsPerMid`).
+- `includeAiSummary`: получает собственное AI-заключение Bilibili, если доступно (требуется вход).
+
+**6. Запустите.**
+
+```bash
+openwiki ingest bilibili
+```
+
+Каждое видео становится одной страницей Markdown в вашем личном wiki: название, URL, автор, время публикации, описание, AI-сводка и субтитры с таймкодами (`[mm:ss] text`, многосерийные видео разбиваются по частям), плюс отчёт о запуске `bilibili-results.json`. Без cookie запуск всё равно завершается успешно и предупреждает, что для субтитров нужен вход — он никогда не завершается с ошибкой молча.
+
+### Сборка и запуск
+
+```bash
+pnpm install
+pnpm run build          # compiles dist/ and embeds the model catalog
+node dist/cli/cli.js --init
+```
+
+Подключите его как вашу команду `openwiki`, если хотите заменить глобальную установку upstream.
 
 ---
 

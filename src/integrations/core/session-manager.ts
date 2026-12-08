@@ -8,10 +8,16 @@ import {
   submitRepositoryPlan,
   type ActiveRepositoryRun,
 } from "../../generation/repository-run.js";
+import {
+  createConnectorRegistry,
+  isConnectorId,
+} from "../../connectors/registry.js";
+import { getIngestOptions } from "../../connectors/tools.js";
 import { toHostActiveBeginView } from "./begin-view.js";
 import { HostIntegrationError } from "./errors.js";
 import {
   BeginInput,
+  IngestConnectorInput,
   InspectPageClaimsInput,
   NextPageInput,
   RunInput,
@@ -32,7 +38,7 @@ import { createRetrievalTools } from "./retrieval-tools.js";
 /**
  * Stable host identity and optional deterministic clock for the MCP adapter.
  */
-export interface HostSessionManagerOptions {
+interface HostSessionManagerOptions {
   /**
    * Stable lowercase host identity used in protocol metadata.
    */
@@ -267,6 +273,26 @@ export class HostSessionManager {
           "Finish only after every PageJob is complete. Runs deterministic deletion, validation, indexing, provenance, Claims finalization, and run metadata persistence.",
         schema: RunInput,
         handle: async (input) => this.finish(RunInput.parse(input)),
+      },
+      {
+        name: "openwiki_ingest_connector",
+        description:
+          "Run deterministic ingestion for one built-in connector (bilibili, custom-mcp, git-repo, google, hackernews, notion, slack, web-search, x) and write raw data under the connector raw directory. For bilibili pass videos:[BV id or full video URL], mids:[uploader id] and/or queries:[keyword] to search bilibili and ingest the top videos per query; no config edit is needed. Read the returned raw files with the host tools and fold them into wiki pages.",
+        schema: IngestConnectorInput,
+        handle: async (input) => {
+          const parsed = IngestConnectorInput.parse(input);
+
+          if (!isConnectorId(parsed.connectorId)) {
+            throw new HostIntegrationError(
+              "invalid_input",
+              `Unknown connector: ${parsed.connectorId}`,
+            );
+          }
+
+          return createConnectorRegistry()[parsed.connectorId].ingest(
+            getIngestOptions(parsed),
+          );
+        },
       },
     ];
   }

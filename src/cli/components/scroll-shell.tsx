@@ -1,7 +1,7 @@
 import { Box, useInput } from "ink";
 import { useScreenSize, withFullScreen } from "fullscreen-ink";
 import { ScrollView, type ScrollViewRef } from "ink-scroll-view";
-import React, { useEffect, useRef, type PropsWithChildren } from "react";
+import { useEffect, useRef, type PropsWithChildren } from "react";
 
 const WHEEL_UP = 64;
 const WHEEL_STEP = 3;

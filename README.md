@@ -442,6 +442,8 @@ During an ingestion run, deterministic connector tools write raw data and manife
   "videos": ["https://www.bilibili.com/video/BV1xx411c7mD", "BV1yy411c7mE"],
   "mids": ["2"],
   "maxItemsPerMid": 10,
+  "maxItemsPerQuery": 5,
+  "queries": ["rust tutorial"],
   "maxPagesPerVideo": 5,
   "includeAiSummary": true
 }

@@ -16,7 +16,7 @@ export const HOST_BEGIN_CLAIM_ISSUE_LIMIT = 50;
 /**
  * Update window whose path list is bounded for a host.
  */
-export interface HostPageUpdateWindow extends RepositoryPageUpdateWindow {
+interface HostPageUpdateWindow extends RepositoryPageUpdateWindow {
   /**
    * Exact number of visible paths changed after the shared baseline.
    */

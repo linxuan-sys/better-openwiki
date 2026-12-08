@@ -6,18 +6,11 @@ export const OPEN_WIKI_DIR = "openwiki";
 export const PAGE_MANIFEST_PATH = `${OPEN_WIKI_DIR}/.page-manifest.json`;
 export const UPDATE_METADATA_PATH = `${OPEN_WIKI_DIR}/.last-update.json`;
 
-export const BASETEN_API_KEY_ENV_KEY = "BASETEN_API_KEY";
 export const BASETEN_BASE_URL_ENV_KEY = "BASETEN_BASE_URL";
 export const ANTHROPIC_BASE_URL_ENV_KEY = "ANTHROPIC_BASE_URL";
-export const FIREWORKS_API_KEY_ENV_KEY = "FIREWORKS_API_KEY";
 export const FIREWORKS_BASE_URL_ENV_KEY = "FIREWORKS_BASE_URL";
-export const MISTRAL_API_KEY_ENV_KEY = "MISTRAL_API_KEY";
-export const MISTRAL_BASE_URL_ENV_KEY = "MISTRAL_BASE_URL";
-export const NEBIUS_API_KEY_ENV_KEY = "NEBIUS_API_KEY";
-export const NVIDIA_API_KEY_ENV_KEY = "NVIDIA_API_KEY";
 export const NVIDIA_BASE_URL_ENV_KEY = "NVIDIA_BASE_URL";
 export const OPENAI_API_KEY_ENV_KEY = "OPENAI_API_KEY";
-export const OPENAI_BASE_URL_ENV_KEY = "OPENAI_BASE_URL";
 export const OPENAI_COMPATIBLE_API_KEY_ENV_KEY = "OPENAI_COMPATIBLE_API_KEY";
 export const OPENAI_COMPATIBLE_BASE_URL_ENV_KEY = "OPENAI_COMPATIBLE_BASE_URL";
 export const OPENAI_COMPATIBLE_STREAMING_ENV_KEY =
@@ -281,17 +274,6 @@ export function getMissingProviderEnvKey(
     return config.apiKeyEnvKey;
   }
 
-  return null;
-}
-
-/**
- * A human-readable hint for providers whose credentials live outside the
- * OpenWiki env file, appended to missing-credential error messages.
- */
-export function getProviderCredentialHint(
-  provider: OpenWikiProvider,
-): string | null {
-  void provider;
   return null;
 }
 

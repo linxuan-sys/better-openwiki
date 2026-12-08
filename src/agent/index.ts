@@ -62,7 +62,6 @@ import {
   getProviderBaseUrlEnvKey,
   getProviderBaseUrlWarnings,
   getProviderConfig,
-  getProviderCredentialHint,
   getProviderLabel,
   getProviderModelOptions,
   getProvidersForKnownModelId,
@@ -862,12 +861,8 @@ function ensureProviderCredentials(provider: OpenWikiProvider): void {
     return;
   }
 
-  const hint = getProviderCredentialHint(provider);
-
   throw new Error(
-    `${missingEnvKey} is required to run OpenWiki with ${getProviderLabel(provider)}.${
-      hint ? ` ${hint}` : ""
-    }`,
+    `${missingEnvKey} is required to run OpenWiki with ${getProviderLabel(provider)}.`,
   );
 }
 

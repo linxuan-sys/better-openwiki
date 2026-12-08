@@ -2,7 +2,6 @@ import { shouldCheckUpdateNoop, getUpdateNoopStatus } from "../agent/utils.js";
 import type { CliCommand } from "./commands.js";
 import {
   getMissingProviderEnvKey,
-  getProviderCredentialHint,
   resolveConfiguredProvider,
 } from "../config/constants.js";
 import { OpenWikiIgnore } from "../agent/openwiki-ignore.js";
@@ -52,14 +51,10 @@ export async function resolveStartupCommand(
         return command;
       }
 
-      const hint = getProviderCredentialHint(provider);
-
       return {
         kind: "error",
         exitCode: 1,
-        message: `${missingEnvKey} is required for non-interactive runs. Run openwiki in an interactive terminal to save credentials.${
-          hint ? ` ${hint}` : ""
-        }`,
+        message: `${missingEnvKey} is required for non-interactive runs. Run openwiki in an interactive terminal to save credentials.`,
       };
     }
   }

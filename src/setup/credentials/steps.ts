@@ -24,6 +24,7 @@ import {
 import { getReasoningCapability } from "../../config/reasoning.js";
 import {
   createEmptyOnboardingConfig,
+  deriveLegacySources,
   isOnboardingComplete,
   isOpenWikiOnboardingCompleteSync,
   isRepositoryCodeOnboardingCompleteSync,
@@ -469,23 +470,9 @@ export function addSourceInstanceConfig(
   };
 }
 
-export function deriveLegacySources(
-  sourceInstances: OpenWikiOnboardingConfig["sourceInstances"],
-): OpenWikiOnboardingConfig["sources"] {
-  const sources: OpenWikiOnboardingConfig["sources"] = {};
-
-  for (const sourceInstance of sourceInstances) {
-    if (!sources[sourceInstance.connectorId]) {
-      sources[sourceInstance.connectorId] = {
-        connectedAt: sourceInstance.connectedAt,
-        connectorConfig: sourceInstance.connectorConfig,
-        ingestionGoal: sourceInstance.ingestionGoal,
-      };
-    }
-  }
-
-  return sources;
-}
+// Owned by onboarding.ts (the config-shape module); re-exported so the
+// credentials module keeps its public derivation API.
+export { deriveLegacySources };
 
 export function getSourceInstanceCount(
   config: OpenWikiOnboardingConfig,
@@ -924,8 +911,10 @@ export function getStaticSourceConfig(
       enabled: true,
       includeAiSummary: true,
       maxItemsPerMid: 10,
+      maxItemsPerQuery: 5,
       maxPagesPerVideo: 5,
       mids: [],
+      queries: [],
       videos: query
         .split(/[\s,;]+/u)
         .map((value) => value.trim())

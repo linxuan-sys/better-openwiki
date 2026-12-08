@@ -6,12 +6,12 @@ const CanonicalString = z.string().trim().min(1);
 /**
  * Lifecycle modes supported by host-authored repository runs.
  */
-export type HostRunMode = "init" | "update";
+type HostRunMode = "init" | "update";
 
 /**
  * The complete repository retrieval and generation MCP tool set.
  */
-export type ProtocolToolName =
+type ProtocolToolName =
   | "openwiki_list_workspaces"
   | "openwiki_list_wikis"
   | "openwiki_search"
@@ -21,7 +21,8 @@ export type ProtocolToolName =
   | "openwiki_next_page"
   | "openwiki_inspect_page_claims"
   | "openwiki_submit_page"
-  | "openwiki_finish";
+  | "openwiki_finish"
+  | "openwiki_ingest_connector";
 
 /**
  * Validated host request to start or resume a repository run.
@@ -82,6 +83,21 @@ export const BeginInput: z.ZodType<BeginRequest> = z
 export const RunInput: z.ZodType<RunRequest> = z
   .object({
     runId: z.string().uuid(),
+  })
+  .strict();
+
+/**
+ * Deterministic connector ingestion request from a host agent.
+ */
+export const IngestConnectorInput = z
+  .object({
+    connectorId: z.string(),
+    limit: z.number().optional(),
+    mids: z.array(z.number()).optional(),
+    queries: z.array(z.string()).optional(),
+    streams: z.array(z.string()).optional(),
+    videos: z.array(z.string()).optional(),
+    windowHours: z.number().optional(),
   })
   .strict();
 

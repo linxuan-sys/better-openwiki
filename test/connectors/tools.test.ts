@@ -93,6 +93,10 @@ describe("connector tool definitions", () => {
       items: { type: "number" },
       type: "array",
     });
+    expect(properties.queries).toMatchObject({
+      items: { type: "string" },
+      type: "array",
+    });
   });
 
   test("call_mcp_tool requires connectorId and toolName and allows free-form args", async () => {

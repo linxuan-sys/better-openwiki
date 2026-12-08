@@ -403,7 +403,7 @@ function normalizeSourceScheduleConfig(
   };
 }
 
-function deriveLegacySources(
+export function deriveLegacySources(
   sourceInstances: OnboardingSourceInstanceConfig[],
 ): OpenWikiOnboardingConfig["sources"] {
   const sources: OpenWikiOnboardingConfig["sources"] = {};

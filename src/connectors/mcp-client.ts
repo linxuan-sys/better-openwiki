@@ -26,7 +26,7 @@ type JsonRpcResponse = {
   result?: unknown;
 };
 
-export type McpExecutionResult = {
+type McpExecutionResult = {
   operations: {
     name: string;
     result: unknown;
@@ -39,7 +39,7 @@ export type McpExecutionResult = {
   };
 };
 
-export type McpToolListResult = {
+type McpToolListResult = {
   tools: McpToolDescriptor[];
   transport: {
     command?: string;

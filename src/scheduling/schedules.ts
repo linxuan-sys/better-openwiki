@@ -12,7 +12,10 @@ import {
   resolveOpenWikiHomeDir,
 } from "../config/openwiki-home.js";
 import type { ConnectorId } from "../connectors/types.js";
-import type { OpenWikiOnboardingConfig } from "../setup/onboarding.js";
+import {
+  deriveLegacySources,
+  type OpenWikiOnboardingConfig,
+} from "../setup/onboarding.js";
 
 const execFileAsync = promisify(execFile);
 const DEFAULT_FIRST_HOUR = 2;
@@ -553,24 +556,6 @@ function cloneOnboardingConfig(
     sourceInstances,
     sources: deriveLegacySources(sourceInstances),
   };
-}
-
-function deriveLegacySources(
-  sourceInstances: OpenWikiOnboardingConfig["sourceInstances"],
-): OpenWikiOnboardingConfig["sources"] {
-  const sources: OpenWikiOnboardingConfig["sources"] = {};
-
-  for (const sourceConfig of sourceInstances) {
-    if (!sources[sourceConfig.connectorId]) {
-      sources[sourceConfig.connectorId] = {
-        connectedAt: sourceConfig.connectedAt,
-        connectorConfig: sourceConfig.connectorConfig,
-        ingestionGoal: sourceConfig.ingestionGoal,
-      };
-    }
-  }
-
-  return sources;
 }
 
 function normalizeCronExpression(expression: string): string {

@@ -44,15 +44,7 @@ export function MarkdownBlock({
     return null;
   }
 
-  if (token.type === "paragraph") {
-    return (
-      <Text wrap="wrap">
-        <InlineMarkdown tokens={getTokenChildren(token)} />
-      </Text>
-    );
-  }
-
-  if (token.type === "heading") {
+  if (token.type === "paragraph" || token.type === "heading") {
     return (
       <Text wrap="wrap">
         <InlineMarkdown tokens={getTokenChildren(token)} />

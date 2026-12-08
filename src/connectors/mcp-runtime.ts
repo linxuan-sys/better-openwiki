@@ -18,16 +18,16 @@ import type {
 } from "./types.js";
 import { isSecretLikeKey } from "../platform/diagnostics.js";
 
-export type McpConnectorId = Extract<ConnectorId, "custom-mcp" | "notion">;
+type McpConnectorId = Extract<ConnectorId, "custom-mcp" | "notion">;
 
-export type McpToolDiscoveryResult = {
+type McpToolDiscoveryResult = {
   connectorId: McpConnectorId;
   rawFile: string;
   runId: string;
   tools: McpToolDescriptor[];
 };
 
-export type McpToolCallResult = {
+type McpToolCallResult = {
   allowedBy: string;
   connectorId: McpConnectorId;
   rawFile: string;

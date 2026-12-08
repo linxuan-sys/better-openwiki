@@ -71,7 +71,7 @@ export interface HostIntegrationInstallerOperations {
 /**
  * Optional deterministic inputs for one installer service.
  */
-export interface HostIntegrationInstallerOptions {
+interface HostIntegrationInstallerOptions {
   /**
    * File operations used for commit and cleanup steps.
    *

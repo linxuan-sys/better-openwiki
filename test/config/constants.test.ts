@@ -10,7 +10,6 @@ import {
   getProviderBaseUrlWarnings,
   getMissingProviderEnvKey,
   getProviderApiKeyEnvKey,
-  getProviderCredentialHint,
   getProviderModelOptions,
   getProvidersForKnownModelId,
   isModelIdForOtherProvider,
@@ -637,10 +636,6 @@ describe("providerRequiresApiKey / getMissingProviderEnvKey", () => {
     expect(getMissingProviderEnvKey("openai-compatible", {})).toBe(
       "OPENAI_COMPATIBLE_API_KEY",
     );
-  });
-
-  test("credential hints are gone with the removed auth modes", () => {
-    expect(getProviderCredentialHint("openai-compatible")).toBeNull();
   });
 });
 

@@ -44,7 +44,7 @@ const CODE_MODE_AGENT_FILES = ["AGENTS.md", "CLAUDE.md"];
 const CLAUDE_AGENTS_IMPORT = "@AGENTS.md";
 
 /** Controls which parts of the repo OpenWiki sets up for code mode. */
-export interface CodeModeRepoSetupOptions {
+interface CodeModeRepoSetupOptions {
   /**
    * Write the scheduled-update workflow file. Only `openwiki code --init`
    * should create it; `--update` and chat runs leave an existing file alone so

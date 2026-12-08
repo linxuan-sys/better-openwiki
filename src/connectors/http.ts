@@ -30,7 +30,7 @@ function toError(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value));
 }
 
-export interface FetchWithResilienceOptions {
+interface FetchWithResilienceOptions {
   /** Per-attempt timeout in milliseconds. Default 30s. */
   timeoutMs?: number;
   /** Number of retries after the first attempt. Default 3. */

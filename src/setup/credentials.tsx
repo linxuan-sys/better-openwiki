@@ -5,9 +5,7 @@ import { InitSetupView } from "./credentials/view.js";
 export type { InitSetupResult } from "./credentials/types.js";
 export {
   ensureRunModeConfig,
-  findNearestGitRepoRoot,
   getInitialStep,
-  getNextStepAfterProvider,
   hydrateRunModeConfig,
   needsCredentialSetup,
   nextSetupStep,

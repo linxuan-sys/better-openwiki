@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { OpenWikiCommand } from "../../agent/types.js";
 import {
   getProviderApiKeyEnvKey,
   getProviderConfig,
-  getProviderCredentialHint,
   getProviderLabel,
   isValidModelId,
   normalizeModelId,
@@ -647,11 +646,8 @@ export function ChatInput({
     const apiKeyEnvKey = getProviderApiKeyEnvKey(provider);
 
     if (!apiKeyEnvKey) {
-      const hint = getProviderCredentialHint(provider);
       resetInput();
-      setNotice(
-        `${getProviderLabel(provider)} needs no API key.${hint ? ` ${hint}` : ""}`,
-      );
+      setNotice(`${getProviderLabel(provider)} needs no API key.`);
       return;
     }
 

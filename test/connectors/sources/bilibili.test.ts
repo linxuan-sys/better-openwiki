@@ -51,6 +51,7 @@ async function loadBilibiliConnector(home: string) {
 }
 
 function mockBilibiliApi(options: {
+  searchResults?: { bvid: string }[];
   subtitles?: { lan: string; subtitle_url: string }[];
   summary?: string;
   vlist?: { bvid: string }[];
@@ -98,6 +99,9 @@ function mockBilibiliApi(options: {
       }
       if (url.includes("/x/space/wbi/arc/search")) {
         return json({ list: { vlist: options.vlist ?? [] } });
+      }
+      if (url.includes("/x/web-interface/wbi/search/type")) {
+        return json({ result: options.searchResults ?? [] });
       }
       throw new Error(`unexpected fetch: ${url}`);
     }),
@@ -181,6 +185,25 @@ describe("bilibili connector", () => {
       videos: [],
     });
     mockBilibiliApi({ vlist: [{ bvid: "BV1xx411c7mD" }] });
+    const connector = await loadBilibiliConnector(home);
+
+    const result = await connector.ingest();
+
+    expect(result.status).toBe("success");
+    expect(
+      result.rawFiles.some((file) => file.endsWith("BV1xx411c7mD.md")),
+    ).toBe(true);
+  });
+
+  test("searches keywords and ingests the top videos", async () => {
+    const home = await createTempHome();
+    await writeBilibiliConfig(home, {
+      enabled: true,
+      maxItemsPerQuery: 3,
+      queries: ["rust tutorial"],
+      videos: [],
+    });
+    mockBilibiliApi({ searchResults: [{ bvid: "BV1xx411c7mD" }] });
     const connector = await loadBilibiliConnector(home);
 
     const result = await connector.ingest();

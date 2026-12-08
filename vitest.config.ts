@@ -22,11 +22,11 @@ export default defineConfig({
       provider: "v8",
       all: true,
       include: ["src/**/*.{ts,tsx}"],
-      // `types.ts` modules are pure `interface`/`type` declarations, and
-      // `telemetry/index.ts` is a pure re-export barrel; both emit no runtime
-      // JavaScript of their own, so v8 reports them as 0-of-0 statements and drags
-      // the aggregate down for code that cannot be executed. Exclude them (and
-      // .d.ts) so the denominator reflects only files with real, coverable behavior.
+      // `types.ts` modules are pure `interface`/`type` declarations and emit no
+      // runtime JavaScript of their own, so v8 reports them as 0-of-0 statements
+      // and drags the aggregate down for code that cannot be executed. Exclude
+      // them (and .d.ts) so the denominator reflects only files with real,
+      // coverable behavior.
       //
       // `visualize/client.ts` is browser-only render glue (canvas, the ForceGraph
       // CDN global, EventSource) that only runs in a real DOM; its pure logic is
@@ -44,7 +44,6 @@ export default defineConfig({
       exclude: [
         "src/**/*.d.ts",
         "src/**/types.ts",
-        "src/telemetry/index.ts",
         "src/visualize/client.ts",
         "src/setup/credentials/use-init-setup.ts",
       ],

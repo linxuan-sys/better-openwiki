@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
   BeginInput,
+  IngestConnectorInput,
   InspectPageClaimsInput,
   NextPageInput,
   RunInput,
@@ -92,6 +93,14 @@ const OPENWIKI_TOOLS = [
     label: "OpenWiki finish",
     description: "Finalize an OpenWiki repository run.",
     parameters: z.toJSONSchema(RunInput, { target: "draft-07" }),
+    executionMode: "sequential",
+  },
+  {
+    name: "openwiki_ingest_connector",
+    label: "OpenWiki ingest connector",
+    description:
+      "Ingest a connector source (for example bilibili videos, uploaders or keyword searches) into raw data.",
+    parameters: z.toJSONSchema(IngestConnectorInput, { target: "draft-07" }),
     executionMode: "sequential",
   },
 ] satisfies Omit<PiTool, "execute">[];

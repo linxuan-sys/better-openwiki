@@ -83,10 +83,11 @@ describe("native Pi package extension", () => {
       "openwiki_inspect_page_claims",
       "openwiki_submit_page",
       "openwiki_finish",
+      "openwiki_ingest_connector",
     ]);
     expect(
       [...harness.tools.values()].map((tool) => tool.executionMode),
-    ).toEqual(Array(10).fill("sequential"));
+    ).toEqual(Array(11).fill("sequential"));
   });
 
   test("publishes the shared retrieval schemas", () => {

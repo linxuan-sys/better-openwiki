@@ -56,7 +56,7 @@ export interface HostMcpConfig {
 /**
  * Host-owned destinations within one installation scope.
  */
-export interface HostInstallationPaths {
+interface HostInstallationPaths {
   /**
    * Skill destination relative to the selected scope root.
    */

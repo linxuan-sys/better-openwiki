@@ -9,8 +9,7 @@ export type ConnectorId =
   | "web-search"
   | "x";
 
-export type ConnectorBackend =
-  "direct-api" | "local-git" | "mcp-http" | "mcp-stdio";
+type ConnectorBackend = "direct-api" | "local-git" | "mcp-http" | "mcp-stdio";
 
 export type ConnectorDefinition = {
   backend: ConnectorBackend;
@@ -52,7 +51,7 @@ export type ConnectorState = {
   version: 1;
 };
 
-export type ConnectorRunSummary = {
+type ConnectorRunSummary = {
   at: string;
   rawFiles: string[];
   runId: string;

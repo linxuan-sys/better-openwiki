@@ -310,6 +310,7 @@ describe("HostSessionManager", () => {
       "openwiki_inspect_page_claims",
       "openwiki_submit_page",
       "openwiki_finish",
+      "openwiki_ingest_connector",
     ]);
   });
 

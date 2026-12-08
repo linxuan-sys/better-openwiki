@@ -269,11 +269,7 @@ export function InitSetupView({
           <SetupStep
             label="Run mode"
             state={
-              allowModeSelection
-                ? step === "run-mode"
-                  ? "current"
-                  : "done"
-                : "done"
+              allowModeSelection && step === "run-mode" ? "current" : "done"
             }
             detail={getRunModeName(selectedMode)}
           />

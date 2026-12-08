@@ -12,6 +12,10 @@
 
 - Bilibili connector (personal mode): captures video metadata, timestamped closed captions and AI summaries from public bilibili APIs. Metadata works anonymously; captions and summaries use a `SESSDATA` login cookie stored in `~/.openwiki/.env`. Configure videos (URLs/BV ids) or UP host mids in `~/.openwiki/connectors/bilibili/config.json`, then `openwiki ingest bilibili`.
 
+- Bilibili keyword search: `queries` in the connector config (or the ingest tool input) searches bilibili and ingests the top videos per query, bounded by `maxItemsPerQuery`.
+
+- Connector ingestion is now exposed to host agents: the MCP server and the Pi extension register `openwiki_ingest_connector`, so Claude Code, Pi and every other integration can pull connector sources (including bilibili videos, uploaders and keyword searches) into raw data without editing config files.
+
 - Durable default wiki language: `OPENWIKI_LANGUAGE` in `~/.openwiki/.env` applies when neither `--language` nor the wiki's recorded language pins one (precedence flag > history > env > `en`); invalid values are rejected.
 
 - Single OpenAI-wire engine: every provider now runs through `@langchain/openai`. Removed the native Anthropic, Bedrock, Gemini/Vertex, OpenRouter and Entra/ChatGPT/Copilot/Bob auth stacks and their SDK dependencies. Anthropic and Gemini remain as presets pointing at their vendors' OpenAI-compatible endpoints (vendor-native features such as extended-thinking signatures and prompt caching are not exposed); OpenRouter is a plain compatible preset with attribution headers and optional upstream pinning.

@@ -44,7 +44,7 @@ export interface SkillReceipt {
 /**
  * Deterministic inventory of one canonical or installed skill directory.
  */
-export interface SkillInventory {
+interface SkillInventory {
   /**
    * SHA-256 hashes keyed by portable relative file path.
    */
@@ -54,7 +54,7 @@ export interface SkillInventory {
 /**
  * Inspection result for one skill destination.
  */
-export interface InstallationInspection {
+interface InstallationInspection {
   /**
    * Current ownership and integrity state.
    */

@@ -102,7 +102,7 @@ export function createOpenWikiConnectorTools(
     }),
     new DynamicStructuredTool({
       name: "openwiki_ingest_connector",
-      description: `Run deterministic ingestion for one built-in connector and write raw data/manifests under ${openWikiConnectorsDisplayPath}/<id>/raw. Input: {"connectorId":"x","streams":["bookmarks"],"limit":1}. For bilibili pass {"connectorId":"bilibili","videos":["BV id or full video URL"]} and/or mids (uploader IDs); afterwards read the raw markdown and fold it into the personal wiki.`,
+      description: `Run deterministic ingestion for one built-in connector and write raw data/manifests under ${openWikiConnectorsDisplayPath}/<id>/raw. Input: {"connectorId":"x","streams":["bookmarks"],"limit":1}. For bilibili pass {"connectorId":"bilibili","videos":["BV id or full video URL"]}, mids (uploader IDs) and/or queries (keyword search, top videos per query); afterwards read the raw markdown and fold it into the personal wiki.`,
       schema: {
         type: "object",
         properties: {
@@ -124,6 +124,10 @@ export function createOpenWikiConnectorTools(
           mids: {
             type: "array",
             items: { type: "number" },
+          },
+          queries: {
+            type: "array",
+            items: { type: "string" },
           },
           streams: {
             type: "array",
@@ -492,16 +496,18 @@ function getConnectorId(input: unknown, key: string): ConnectorId {
   return value;
 }
 
-function getIngestOptions(input: unknown): ConnectorIngestOptions {
+export function getIngestOptions(input: unknown): ConnectorIngestOptions {
   const videos = getStringArrayInput(input, "videos");
   const mids = getNumberArrayInput(input, "mids");
+  const queries = getStringArrayInput(input, "queries");
 
   return {
     connectorConfig:
-      videos || mids
+      videos || mids || queries
         ? {
             enabled: true,
             ...(mids ? { mids } : {}),
+            ...(queries ? { queries } : {}),
             ...(videos ? { videos } : {}),
           }
         : undefined,

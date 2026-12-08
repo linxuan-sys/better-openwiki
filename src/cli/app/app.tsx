@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, useApp, useInput } from "ink";
 import { scheduler } from "node:timers/promises";
 import { createOpenWikiThreadId, runOpenWikiAgent } from "../../agent/index.js";
@@ -9,7 +9,6 @@ import type {
 } from "../../agent/types.js";
 import {
   getMissingProviderEnvKey,
-  getProviderCredentialHint,
   getProviderLabel,
   hasProviderCredential,
   OPENWIKI_MODEL_ID_ENV_KEY,
@@ -442,13 +441,9 @@ export function App({ command }: AppProps) {
     const missingEnvKey = getMissingProviderEnvKey(sessionProvider);
 
     if (missingEnvKey && !process.stdin.isTTY) {
-      const hint = getProviderCredentialHint(sessionProvider);
-
       setRunState({
         status: "error",
-        message: `${missingEnvKey} is required. Run openwiki in an interactive terminal to save credentials.${
-          hint ? ` ${hint}` : ""
-        }`,
+        message: `${missingEnvKey} is required. Run openwiki in an interactive terminal to save credentials.`,
       });
       return;
     }

@@ -11,13 +11,6 @@ import type {
   UpdateMetadata,
 } from "./types.js";
 
-export {
-  CODE_SYSTEM_PROMPTS,
-  CODE_USER_PROMPTS,
-  PERSONAL_SYSTEM_PROMPTS,
-  PERSONAL_USER_PROMPTS,
-};
-
 export function createSystemPrompt(
   command: OpenWikiCommand,
   outputMode: OpenWikiOutputMode = "local-wiki",

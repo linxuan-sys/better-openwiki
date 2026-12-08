@@ -31,8 +31,10 @@ type BilibiliConfig = {
   enabled?: boolean;
   includeAiSummary?: boolean;
   maxItemsPerMid?: number;
+  maxItemsPerQuery?: number;
   maxPagesPerVideo?: number;
   mids?: unknown;
+  queries?: unknown;
   subtitleLanguages?: unknown;
   videos?: unknown;
 };
@@ -101,8 +103,10 @@ async function ingest(
       enabled: true,
       includeAiSummary: true,
       maxItemsPerMid: 10,
+      maxItemsPerQuery: 5,
       maxPagesPerVideo: 5,
       mids: [],
+      queries: [],
       subtitleLanguages: DEFAULT_SUBTITLE_LANGUAGES,
       videos: [],
     })),
@@ -138,6 +142,7 @@ async function ingest(
     languages.length > 0 ? languages : DEFAULT_SUBTITLE_LANGUAGES;
   const midLimit = getOptionLimit(options.limit, config.maxItemsPerMid, 50);
   const pageLimit = getOptionLimit(options.limit, config.maxPagesPerVideo, 50);
+  const queryLimit = getOptionLimit(options.limit, config.maxItemsPerQuery, 20);
 
   const refs: BilibiliVideoRef[] = [];
   for (const value of normalizeStringArray(config.videos)) {
@@ -164,6 +169,25 @@ async function ingest(
       }
     } catch (error) {
       warnings.push(`mid ${mid}: ${getErrorMessage(error)}`);
+    }
+  }
+  for (const query of normalizeStringArray(config.queries)) {
+    try {
+      const search = await client.api<{ result?: { bvid: string }[] }>(
+        "/x/web-interface/wbi/search/type",
+        {
+          keyword: query,
+          page: 1,
+          page_size: queryLimit,
+          search_type: "video",
+        },
+        { wbi: true },
+      );
+      for (const item of (search.result ?? []).slice(0, queryLimit)) {
+        refs.push({ bvid: item.bvid });
+      }
+    } catch (error) {
+      warnings.push(`query ${query}: ${getErrorMessage(error)}`);
     }
   }
 
