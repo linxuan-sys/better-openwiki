@@ -70,6 +70,7 @@ describe("connector tool definitions", () => {
     ).connectorId;
 
     expect(connectorId.enum).toEqual([
+      "bilibili",
       "custom-mcp",
       "git-repo",
       "google",
@@ -80,6 +81,18 @@ describe("connector tool definitions", () => {
       "x",
     ]);
     expect(schema.required).toEqual(["connectorId"]);
+    const properties = schema.properties as Record<
+      string,
+      { items?: { type?: string }; type?: string }
+    >;
+    expect(properties.videos).toMatchObject({
+      items: { type: "string" },
+      type: "array",
+    });
+    expect(properties.mids).toMatchObject({
+      items: { type: "number" },
+      type: "array",
+    });
   });
 
   test("call_mcp_tool requires connectorId and toolName and allows free-form args", async () => {

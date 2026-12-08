@@ -102,13 +102,14 @@ export function createOpenWikiConnectorTools(
     }),
     new DynamicStructuredTool({
       name: "openwiki_ingest_connector",
-      description: `Run deterministic ingestion for one built-in connector and write raw data/manifests under ${openWikiConnectorsDisplayPath}/<id>/raw. Input: {"connectorId":"x","streams":["bookmarks"],"limit":1}.`,
+      description: `Run deterministic ingestion for one built-in connector and write raw data/manifests under ${openWikiConnectorsDisplayPath}/<id>/raw. Input: {"connectorId":"x","streams":["bookmarks"],"limit":1}. For bilibili pass {"connectorId":"bilibili","videos":["BV id or full video URL"]} and/or mids (uploader IDs); afterwards read the raw markdown and fold it into the personal wiki.`,
       schema: {
         type: "object",
         properties: {
           connectorId: {
             type: "string",
             enum: [
+              "bilibili",
               "custom-mcp",
               "git-repo",
               "google",
@@ -120,7 +121,15 @@ export function createOpenWikiConnectorTools(
             ],
           },
           limit: { type: "number" },
+          mids: {
+            type: "array",
+            items: { type: "number" },
+          },
           streams: {
+            type: "array",
+            items: { type: "string" },
+          },
+          videos: {
             type: "array",
             items: { type: "string" },
           },
@@ -484,11 +493,39 @@ function getConnectorId(input: unknown, key: string): ConnectorId {
 }
 
 function getIngestOptions(input: unknown): ConnectorIngestOptions {
+  const videos = getStringArrayInput(input, "videos");
+  const mids = getNumberArrayInput(input, "mids");
+
   return {
+    connectorConfig:
+      videos || mids
+        ? {
+            enabled: true,
+            ...(mids ? { mids } : {}),
+            ...(videos ? { videos } : {}),
+          }
+        : undefined,
     limit: getNumberInput(input, "limit") ?? undefined,
     streams: getStringArrayInput(input, "streams"),
     windowHours: getNumberInput(input, "windowHours") ?? undefined,
   };
+}
+
+function getNumberArrayInput(
+  input: unknown,
+  key: string,
+): number[] | undefined {
+  if (!isRecord(input) || input[key] === undefined) {
+    return undefined;
+  }
+
+  if (!Array.isArray(input[key])) {
+    throw new Error(`Expected number array input: ${key}`);
+  }
+
+  return input[key].filter(
+    (value): value is number => typeof value === "number",
+  );
 }
 
 function getStringInput(input: unknown, key: string): string {
