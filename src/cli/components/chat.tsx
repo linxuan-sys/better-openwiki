@@ -110,6 +110,7 @@ interface ChatInputProps {
     modelId: string,
     provider?: OpenWikiProvider,
   ) => Promise<void>;
+  onCredentialSaved?: (provider: OpenWikiProvider) => void;
   onReasoningEffortSelect: (
     effort: ReasoningEffort | null,
   ) => Promise<ReasoningEffortSelectionResult | void>;
@@ -137,6 +138,7 @@ export function ChatInput({
   currentReasoningEffort,
   onClear,
   onCommandRun,
+  onCredentialSaved,
   onModelSelect,
   onReasoningEffortSelect,
   onSubmit,
@@ -742,6 +744,9 @@ export function ChatInput({
         });
         setInputState({ cursorPosition: 0, value: "" });
         return;
+      }
+      if (savedProvider) {
+        onCredentialSaved?.(savedProvider);
       }
       setNotice(`${savedMode.label} saved.`);
     } catch (saveError) {

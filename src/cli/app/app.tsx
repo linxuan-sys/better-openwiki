@@ -11,6 +11,7 @@ import {
   getMissingProviderEnvKey,
   getProviderCredentialHint,
   getProviderLabel,
+  hasProviderCredential,
   OPENWIKI_MODEL_ID_ENV_KEY,
   OPENWIKI_PROVIDER_ENV_KEY,
   OPENWIKI_REASONING_EFFORT_ENV_KEY,
@@ -325,7 +326,15 @@ export function App({ command }: AppProps) {
   }
 
   async function selectModel(modelId: string, provider?: OpenWikiProvider) {
-    const nextProvider = provider ?? sessionProvider;
+    // A free-text model ID carries no provider: fall back to the live
+    // credential state so the header and .env never stay half-configured.
+    const nextProvider =
+      provider ??
+      (hasProviderCredential(sessionProvider)
+        ? sessionProvider
+        : hasProviderCredential("openai-compatible")
+          ? "openai-compatible"
+          : resolveConfiguredProvider());
     const clearReasoningEffort = shouldClearReasoningEffort(
       nextProvider,
       modelId,
@@ -333,18 +342,24 @@ export function App({ command }: AppProps) {
     );
     await saveOpenWikiEnv({
       [OPENWIKI_MODEL_ID_ENV_KEY]: modelId,
-      ...(provider ? { [OPENWIKI_PROVIDER_ENV_KEY]: provider } : {}),
+      [OPENWIKI_PROVIDER_ENV_KEY]: nextProvider,
       ...(clearReasoningEffort
         ? { [OPENWIKI_REASONING_EFFORT_ENV_KEY]: "" }
         : {}),
     });
-    if (provider) {
-      setSessionProvider(provider);
-    }
+    setSessionProvider(nextProvider);
     setSessionModelId(modelId);
     if (clearReasoningEffort) {
       setSessionReasoningEffort(null);
     }
+  }
+
+  function handleCredentialSaved(provider: OpenWikiProvider) {
+    // Storing a key must not switch a provider that is already usable, but
+    // an unconfigured session should start running against the new key.
+    setSessionProvider((previous) =>
+      hasProviderCredential(previous) ? previous : provider,
+    );
   }
 
   async function selectReasoningEffort(
@@ -897,6 +912,7 @@ export function App({ command }: AppProps) {
           currentReasoningEffort={sessionReasoningEffort}
           onClear={clearSession}
           onCommandRun={submitCommandRun}
+          onCredentialSaved={handleCredentialSaved}
           onModelSelect={selectModel}
           onReasoningEffortSelect={selectReasoningEffort}
           onSubmit={submitChatMessage}
@@ -943,6 +959,7 @@ export function App({ command }: AppProps) {
         currentReasoningEffort={sessionReasoningEffort}
         onClear={clearSession}
         onCommandRun={submitCommandRun}
+        onCredentialSaved={handleCredentialSaved}
         onModelSelect={selectModel}
         onReasoningEffortSelect={selectReasoningEffort}
         onSubmit={submitChatMessage}
