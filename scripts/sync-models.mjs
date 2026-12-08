@@ -224,6 +224,7 @@ export function buildCatalog(snapshot, syncedAt = new Date().toISOString()) {
   });
 
   const rank = (id) => {
+    if (id === "openai-compatible") return [4, 0, id];
     const i = PRIORITY.indexOf(id);
     if (i >= 0) return [0, i, id];
     if (id === "lmstudio") return [3, 0, id];

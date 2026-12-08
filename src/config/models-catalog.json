@@ -1,6 +1,6 @@
 {
   "source": "https://models.dev/api.json",
-  "syncedAt": "2026-12-08T14:08:03.980Z",
+  "syncedAt": "2026-12-08T17:16:16.198Z",
   "providers": [
     {
       "id": "openai",
@@ -3062,15 +3062,6 @@
       ],
       "baseURL": "https://integrate.api.nvidia.com/v1",
       "baseUrlEnvKey": "NVIDIA_BASE_URL"
-    },
-    {
-      "id": "openai-compatible",
-      "label": "Custom (OpenAI-compatible)",
-      "apiKeyEnvKey": "OPENAI_COMPATIBLE_API_KEY",
-      "baseUrlEnvKey": "OPENAI_COMPATIBLE_BASE_URL",
-      "requiresBaseUrl": true,
-      "compatibleGateway": true,
-      "models": []
     },
     {
       "id": "lmstudio",
@@ -13550,6 +13541,19 @@
           "id": "qwen4-35b-a3b-uncensored",
           "label": "Qwen4 35B A3B Uncensored",
           "reasoning": ["none", "low", "medium", "high", "xhigh"]
+        },
+        {
+          "id": "solar-mini-4-5:free",
+          "label": "Solar Mini 4.5",
+          "reasoning": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
         },
         {
           "id": "step-3-7-flash",
@@ -25612,6 +25616,11 @@
           "reasoning": ["minimal", "low", "medium", "high", "xhigh", "max"]
         },
         {
+          "id": "muse-ember-1.1-free",
+          "label": "Muse Ember 1.1 Free",
+          "reasoning": ["minimal", "low", "medium", "high", "xhigh", "max"]
+        },
+        {
           "id": "muse-spark-1.2",
           "label": "Muse Spark 1.2",
           "reasoning": ["minimal", "low", "medium", "high", "xhigh"]
@@ -33916,6 +33925,15 @@
       ],
       "baseURL": "https://zro.moonmath.ai/v1",
       "baseUrlEnvKey": "ZRO_BASE_URL"
+    },
+    {
+      "id": "openai-compatible",
+      "label": "Custom (OpenAI-compatible)",
+      "apiKeyEnvKey": "OPENAI_COMPATIBLE_API_KEY",
+      "baseUrlEnvKey": "OPENAI_COMPATIBLE_BASE_URL",
+      "requiresBaseUrl": true,
+      "compatibleGateway": true,
+      "models": []
     }
   ]
 }
