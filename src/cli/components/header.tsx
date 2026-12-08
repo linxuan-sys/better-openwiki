@@ -11,14 +11,14 @@ import {
 import { sanitizeHeaderValue } from "../diagnostics/sanitize.js";
 import { formatCwd } from "../format.js";
 
-/** The OpenWiki ASCII wordmark shown at the top of the full header. */
+/** The OpenWiki block wordmark shown at the top of the full header. */
 export const OPENWIKI_LOGO_LINES = [
-  "  ___                  __        ___ _    _ ",
-  " / _ \\ _ __   ___ _ __ \\ \\      / (_) | _(_)",
-  "| | | | '_ \\ / _ \\ '_ \\ \\ \\ /\\ / /| | |/ / |",
-  "| |_| | |_) |  __/ | | | \\ V  V / | |   <| |",
-  " \\___/| .__/ \\___|_| |_|  \\_/\\_/  |_|_|\\_\\_|",
-  "      |_|",
+  "   ██████╗ ██████╗ ███████╗███╗   ██╗    ██╗    ██╗██╗██╗  ██╗██╗",
+  "  ██╔═══██╗██╔══██╗██╔════╝████╗  ██║    ██║    ██║██║██║ ██╔╝██║",
+  "  ██║   ██║██████╔╝█████╗  ██╔██╗ ██║    ██║ █╗ ██║██║█████╔╝ ██║",
+  "  ██║   ██║██╔═══╝ ██╔══╝  ██║╚██╗██║    ██║███╗██║██║██╔═██╗ ██║",
+  "  ╚██████╔╝██║     ███████╗██║ ╚████║    ╚███╔███╔╝██║██║  ██╗██║",
+  "   ╚═════╝ ╚═╝     ╚══════╝╚═╝  ╚═══╝     ╚══╝╚══╝ ╚═╝╚═╝  ╚═╝╚═╝",
 ];
 
 /** Width of the widest logo line, used to gate whether the logo fits. */
