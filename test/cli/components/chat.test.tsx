@@ -621,19 +621,4 @@ describe("ChatInput keyboard interactions", () => {
     expect(plain(lastFrame())).toContain("Credential update canceled.");
     unmount();
   });
-
-  test("/langsmith-key saved empty clears the LangSmith env values", async () => {
-    const { press, unmount } = await renderInput();
-
-    await press("/langsmith-key");
-    await press("\r");
-
-    await press("\r");
-
-    expect(saveOpenWikiEnv).toHaveBeenCalledTimes(1);
-    const savedArg = vi.mocked(saveOpenWikiEnv).mock.calls[0][0];
-    expect(savedArg.LANGSMITH_API_KEY).toBe("");
-    expect(savedArg.LANGCHAIN_TRACING_V2).toBe("false");
-    unmount();
-  });
 });

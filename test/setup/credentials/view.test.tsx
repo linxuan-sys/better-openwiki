@@ -1,6 +1,6 @@
 import React from "react";
 import { render } from "ink-testing-library";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import {
   InitSetupView,
@@ -35,7 +35,6 @@ function makeProps(
     baseUrl: null,
     modelId: null,
     modelIdOverride: null,
-    langSmithKey: null,
     onboardingConfig: createEmptyOnboardingConfig(),
     input: "",
     codeRepoPathInput: "",
@@ -45,10 +44,6 @@ function makeProps(
     cronModeSelectionIndex: 0,
     finalSelectionIndex: 0,
     isCustomModelInput: false,
-    langsmithDraft: null,
-    langsmithRegionSelectionIndex: 0,
-    langsmithWorkspaceSelectionIndex: 0,
-    langsmithWorkspaces: [],
     modelSelectionIndex: 0,
     powerModeSelectionIndex: 0,
     providerSelectionIndex: 0,
@@ -74,28 +69,6 @@ function makeProps(
 }
 
 describe("InitSetupView", () => {
-  const originalLangSmithKey = process.env.LANGSMITH_API_KEY;
-  const originalTracing = process.env.LANGCHAIN_TRACING_V2;
-
-  beforeEach(() => {
-    delete process.env.LANGSMITH_API_KEY;
-    delete process.env.LANGCHAIN_TRACING_V2;
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    if (originalLangSmithKey === undefined) {
-      delete process.env.LANGSMITH_API_KEY;
-    } else {
-      process.env.LANGSMITH_API_KEY = originalLangSmithKey;
-    }
-    if (originalTracing === undefined) {
-      delete process.env.LANGCHAIN_TRACING_V2;
-    } else {
-      process.env.LANGCHAIN_TRACING_V2 = originalTracing;
-    }
-  });
-
   test("renders the header and provider/model summary rows", () => {
     const frame = frameOf(makeProps({ provider: "anthropic" }));
     expect(frame).toContain("OpenWiki");
@@ -212,34 +185,6 @@ describe("InitSetupView", () => {
     );
     expect(frame).toContain("Provider key");
     expect(frame).toContain("configured");
-  });
-
-  test("a blank LangSmith key entered this session reads as skipped", () => {
-    const frame = frameOf(makeProps({ langSmithKey: "" }));
-    expect(frame).toContain("LangSmith");
-    expect(frame).toContain("skipped");
-  });
-
-  test("a LangSmith key entered this session is not marked skipped", () => {
-    const frame = frameOf(makeProps({ langSmithKey: "ls-key" }));
-    expect(frame).toContain("LangSmith");
-    expect(frame).not.toContain("skipped");
-  });
-
-  test("a saved LangSmith key in the environment renders without a skip label", () => {
-    process.env.LANGSMITH_API_KEY = "ls-env";
-    const frame = frameOf(makeProps({ langSmithKey: null }));
-    expect(frame).toContain("LangSmith");
-    expect(frame).not.toContain("skipped");
-  });
-
-  test("a recorded tracing decline (no key, no session value) reads as skipped", () => {
-    process.env.LANGCHAIN_TRACING_V2 = "false";
-    // Only the LangSmith row ever emits "skipped", so its presence proves the
-    // declined-via-env state no longer reads as the "not set" resting label.
-    const frame = frameOf(makeProps({ langSmithKey: null }));
-    expect(frame).toContain("LangSmith");
-    expect(frame).toContain("skipped");
   });
 
   test("an entered model id is shown as the model detail", () => {

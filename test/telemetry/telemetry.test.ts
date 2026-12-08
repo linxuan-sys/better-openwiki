@@ -520,9 +520,7 @@ describe("taxonomy", () => {
       normalizeErrorDetail("context_limit_error", "anything"),
     ).toBeUndefined();
     // Open families trust a registry id (validated at the tag site).
-    expect(normalizeErrorDetail("connector_error", "langsmith")).toBe(
-      "langsmith",
-    );
+    expect(normalizeErrorDetail("connector_error", "slack")).toBe("slack");
     expect(normalizeErrorDetail("tool_error", "read_file")).toBe("read_file");
   });
 });

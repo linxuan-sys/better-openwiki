@@ -169,13 +169,6 @@ describe("sanitizeDiagnosticText", () => {
     expect(result).toContain("Bearer [REDACTED]");
   });
 
-  test("redacts LangSmith ls_/lsv_ keys", () => {
-    const result = sanitizeDiagnosticText("langsmith lsv_1234abcd tracing");
-
-    expect(result).not.toContain("lsv_1234abcd");
-    expect(result).toContain("[REDACTED:LANGSMITH_API_KEY]");
-  });
-
   test('redacts "Incorrect API key provided: …" phrasing', () => {
     const result = sanitizeDiagnosticText(
       "Incorrect API key provided: myLeakedKey. Check your account.",

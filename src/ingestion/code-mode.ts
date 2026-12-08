@@ -135,7 +135,7 @@ export async function runCodeModeConnectors(
       continue;
     }
     // Surface the pull so the otherwise-silent gap before the agent reads as
-    // progress ("Ingesting from LangSmith…") instead of a hang.
+    // progress ("Ingesting from Slack…") instead of a hang.
     emitText(onEvent, `Ingesting from ${connector.displayName}…\n`);
     let pull;
     try {
@@ -539,14 +539,6 @@ jobs:
         run: openwiki code --update --print
         env:
           ${createWorkflowProviderEnv(env)}
-          # Required for the LangSmith connector's code-mode pull to authenticate.
-          # For extra workspaces, add OPENWIKI_LANGSMITH_API_KEY_2, _3, ... as repo
-          # secrets and env entries here.
-          OPENWIKI_LANGSMITH_API_KEY: \${{ secrets.OPENWIKI_LANGSMITH_API_KEY }}
-          # Optional: also trace this workflow's own OpenWiki run to LangSmith.
-          LANGSMITH_API_KEY: \${{ secrets.LANGSMITH_API_KEY }}
-          LANGCHAIN_PROJECT: openwiki
-          LANGCHAIN_TRACING_V2: "true"
 
       - name: Remove transient OpenWiki run state
         if: \${{ !cancelled() }}

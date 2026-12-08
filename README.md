@@ -103,7 +103,7 @@ On Windows, install with a Node.js package manager (`npm install -g openwiki` or
 <details>
 <summary><b>What the coding-agent integration supports</b></summary>
 
-Host-driven runs currently support repository code wikis, not personal brains. They use repository source and tests; connector-sourced context, including LangSmith, is not yet supported.
+Host-driven runs currently support repository code wikis, not personal brains. They use repository source and tests; connector-sourced context is not yet supported.
 
 The coding agent investigates the repository, plans the wiki, and writes each assigned page sequentially with its native repository tools. OpenWiki owns the durable queue, Claims validation and persistence, source-drift handling, and deterministic finalization of Claims, indexes, provenance, setup files, and metadata.
 
@@ -295,8 +295,6 @@ Each worker owns exactly one page, and completed pages remain durable resume uni
 
 LangChain handles transient provider errors. Retry attempts default to `3`, or `5` when `OPENWIKI_PAGE_CONCURRENCY` is above `1`. Override with `OPENWIKI_PROVIDER_RETRY_ATTEMPTS=3` (a positive integer).
 
-With LangSmith tracing on, the planner and each page worker are separate traces, grouped into one LangSmith thread per run. The thread id is the run's id, which a resumed run keeps; set `OPENWIKI_TRACE_THREAD_ID` to choose it yourself, for example from CI so a run's thread can be found from the commit that triggered it.
-
 </details>
 
 ### Output language
@@ -326,7 +324,7 @@ Your wiki stays in the repository as plain Markdown you own, with OpenWiki-manag
 - **Grounding stays with the wiki.** Versioned claim sidecars under `openwiki/.claims/` travel with the Markdown, so the evidence needed to maintain factual pages is inspectable and reviewable.
 - **You set the brief.** Repository-specific instructions live in `openwiki/INSTRUCTIONS.md`, a user-authored file OpenWiki reads for scope and priorities but never rewrites during normal runs.
 - **No-op runs do not churn docs.** A clean update skips model work and leaves wiki content untouched while refreshing `.last-update.json` to record that the check ran.
-- **Local, private config.** Provider choice, keys, and optional LangSmith tracing are saved to `~/.openwiki/.env` on your machine.
+- **Local, private config.** Provider choice and keys are saved to `~/.openwiki/.env` on your machine.
 
 ## Ignoring paths
 
@@ -371,7 +369,7 @@ Page completion is a durability boundary. OpenWiki persists the reconciled Claim
 
 </details>
 
-Grounded Claims currently apply to repository code wikis and repository evidence. Connector-derived facts, including LangSmith-only observations, are not claimed.
+Grounded Claims currently apply to repository code wikis and repository evidence. Connector-derived facts are not claimed.
 
 ### Open Knowledge Format (OKF v0.2)
 
@@ -456,26 +454,6 @@ Run `openwiki ingest bilibili`. Each video becomes one Markdown file under `~/.o
 Connector secrets are referenced by env var name and stored in `~/.openwiki/.env`; connector config files never contain raw secret values.
 
 **Slack OAuth tunnel.** `openwiki ngrok start` starts an ngrok tunnel with a random HTTPS forwarding URL, reads ngrok's local inspection API, appends `/callback`, and saves `OPENWIKI_HTTPS_OAUTH_REDIRECT_URI` automatically. Register the printed callback URL in Slack. With a fixed domain, run `openwiki ngrok start https://<your-ngrok-domain>`.
-
-</details>
-
-### LangSmith connector (code mode)
-
-The connectors above feed a `personal` wiki. The **LangSmith** connector instead enriches a `code` wiki: it pulls recent LangSmith traces (tool calls, outcomes, and latency) for the projects you choose through the official LangSmith SDK, so a repository's docs reflect how its code actually behaves at runtime, not just what the source says.
-
-<details>
-<summary><b>Configure LangSmith projects, regions, and credentials</b></summary>
-
-Configure it during `openwiki --init` in `code` mode. From the source menu, add LangSmith, pick your workspace region (US, EU, or APAC), and list the projects to document. OpenWiki writes a committed `openwiki/.langsmith.json` that names the workspaces and projects (never the key itself), so every teammate and CI run documents the same set. The API key is read from the environment:
-
-```sh
-OPENWIKI_LANGSMITH_API_KEY="<your-langsmith-key>"
-```
-
-Locally the setup wizard saves this to `~/.openwiki/.env`. In CI, set it as a repository secret and export it for the run.
-
-> [!NOTE]
-> A LangSmith key is workspace- and region-bound. To document projects across more than one workspace, add an entry per workspace, each with its own key named `OPENWIKI_LANGSMITH_API_KEY_2`, `OPENWIKI_LANGSMITH_API_KEY_3`, and so on. The connector only talks to the official US (`api.smith.langchain.com`), EU (`eu.api.smith.langchain.com`), and APAC (`apac.api.smith.langchain.com`) hosts.
 
 </details>
 
@@ -628,7 +606,7 @@ openwiki integrations uninstall <bob|codex|claude|opencode|cursor|kiro|omp|antig
 openwiki --help                  # full help
 ```
 
-In chat, `/api-key` updates the current provider key and `/langsmith-key` updates or clears LangSmith tracing credentials, both with masked prompts.
+In chat, `/api-key` updates the current provider key with a masked prompt.
 
 ## Telemetry
 

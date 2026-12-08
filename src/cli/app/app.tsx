@@ -798,8 +798,7 @@ export function App({ command }: AppProps) {
         {runState.result.savedApiKey ||
         runState.result.savedProvider ||
         runState.result.savedBaseUrl ||
-        runState.result.savedModelId ||
-        runState.result.savedLangSmithKey ? (
+        runState.result.savedModelId ? (
           <StatusLine tone="success" label="Credentials" value="saved" />
         ) : null}
         {runState.result.provider ? (

@@ -16,7 +16,6 @@ import {
   ensureCodeModeRepoSetup,
   runCodeModeConnectors,
 } from "../../src/ingestion/code-mode.ts";
-import type { OpenWikiRunEvent } from "../../src/agent/types.ts";
 
 const SNIPPET_START = "<!-- OPENWIKI:START -->";
 const SNIPPET_END = "<!-- OPENWIKI:END -->";
@@ -803,21 +802,6 @@ describe("ensureCodeModeRepoSetup workflow", () => {
     );
   });
 
-  test("wires the LangSmith connector read key into the workflow env", async () => {
-    const repo = await createTempRepo();
-
-    await ensureCodeModeRepoSetup(repo, { createWorkflow: true });
-
-    const workflow = await readIfPresent(
-      path.join(repo, ".github", "workflows", "openwiki-update.yml"),
-    );
-    // Without this, the scheduled code-mode pull has no connector key in CI and
-    // the LangSmith pull skips every run (the key is the connector's requiredEnv).
-    expect(workflow).toContain(
-      "OPENWIKI_LANGSMITH_API_KEY: ${{ secrets.OPENWIKI_LANGSMITH_API_KEY }}",
-    );
-  });
-
   test("pins the openwiki install to a specific version, never unpinned", async () => {
     const repo = await createTempRepo();
 
@@ -987,11 +971,9 @@ describe("ensureCodeModeRepoSetup workflow provider block", () => {
 });
 
 describe("runCodeModeConnectors", () => {
-  // The only code-mode connector is LangSmith, which reads committed repo config
-  // and cleanly skips (no network) when a repo has not configured it. That lets
-  // us exercise the loop, the fail-open skip, and the "nothing to append" merge
-  // without reaching a real API. Making a connector succeed needs live creds and
-  // is left to integration tests.
+  // No connector is code-mode, so the loop is a no-op: it returns the base
+  // message unchanged and emits nothing. These tests guard that fail-open
+  // behavior without reaching a real API.
 
   test("returns the base message unchanged when no connector contributes", async () => {
     const repo = await createTempRepo();
@@ -1008,29 +990,11 @@ describe("runCodeModeConnectors", () => {
     expect(await runCodeModeConnectors(repo, undefined)).toBeUndefined();
   });
 
-  test("emits progress for the pull it attempts, then the skip reason", async () => {
-    const repo = await createTempRepo();
-    const events: OpenWikiRunEvent[] = [];
-
-    await runCodeModeConnectors(repo, "base", (event) => {
-      events.push(event);
-    });
-
-    const text = events
-      .filter((event) => event.type === "text")
-      .map((event) => event.text)
-      .join("");
-    // The pull is announced so the pre-agent gap reads as progress, and the
-    // unconfigured repo reports the skip rather than silently doing nothing.
-    expect(text).toContain("Ingesting from");
-    expect(text).toContain("LangSmith is not configured for this repository");
-  });
-
   test("tolerates a present last-update timestamp without failing", async () => {
     const repo = await createTempRepo();
     // A valid openwiki/.last-update.json exercises the metadata-read and
-    // numeric-window branch; the unconfigured connector still skips, so the base
-    // message survives unchanged.
+    // numeric-window branch; with no code-mode connector the base message
+    // survives unchanged.
     await mkdir(path.join(repo, "openwiki"), { recursive: true });
     await writeFile(
       path.join(repo, "openwiki", ".last-update.json"),

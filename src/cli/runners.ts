@@ -287,7 +287,7 @@ export async function runPrintCommand(
       });
     }
 
-    // Code-mode connectors (e.g. langsmith) pull their evidence and augment
+    // Code-mode connectors pull their evidence and augment
     // the agent message before the run, so --print behaves exactly like
     // interactive.
     const userMessage =

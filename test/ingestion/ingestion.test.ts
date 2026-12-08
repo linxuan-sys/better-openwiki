@@ -81,7 +81,6 @@ describe("createConnectorSynthesisGuidance per connector", () => {
     "git-repo": "Use repository paths, branches, HEADs",
     google: "For Gmail evidence, classify each candidate item",
     hackernews: "Treat low-engagement Hacker News items as watchlist",
-    langsmith: "openwiki_read_raw_item",
     notion: "Prefer Notion pages edited in the ingestion window",
     slack: "Route direct work requests, mentions, deadlines",
     "web-search": "Treat web search results as source-backed only",

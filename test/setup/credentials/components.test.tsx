@@ -168,10 +168,6 @@ function makePromptProps(
     input: "",
     inputDisplayWidth: 64,
     isCustomModelInput: false,
-    langsmithDraft: null,
-    langsmithRegionSelectionIndex: 0,
-    langsmithWorkspaceSelectionIndex: 0,
-    langsmithWorkspaces: [],
     modelSelectionIndex: 0,
     onboardingConfig: createEmptyOnboardingConfig(),
     powerModeSelectionIndex: 0,
@@ -313,12 +309,6 @@ describe("Prompt", () => {
     expect(frame).toContain("claude-custom");
   });
 
-  test("langsmith offers the optional tracing key and masks it", () => {
-    const frame = promptFrame({ step: "langsmith", input: "ls-secretkey" });
-    expect(frame).toContain("Optional: paste a LangSmith API key");
-    expect(frame).not.toContain("ls-secretkey");
-  });
-
   test("template shows suggested sources for a template that has them", () => {
     const frame = promptFrame({ step: "template", templateSelectionIndex: 0 });
     expect(frame).toContain("Choose how OpenWiki should run.");
@@ -392,38 +382,6 @@ describe("Prompt", () => {
     expect(frame).toContain("(git-repo:1)");
   });
 
-  test("source-menu lists configured LangSmith workspaces by region", () => {
-    const frame = promptFrame({
-      step: "source-menu",
-      sourceOptions: [getSourceOption("langsmith")],
-      langsmithWorkspaces: [
-        {
-          apiKeyEnv: "OPENWIKI_LANGSMITH_API_KEY_ACME",
-          apiKey: "",
-          region: "us",
-          projects: ["proj-a"],
-        },
-      ],
-    });
-    expect(frame).toContain("proj-a");
-    expect(frame).not.toContain("(no sources configured)");
-  });
-
-  test("source-langsmith-workspaces lists an existing workspace", () => {
-    const frame = promptFrame({
-      step: "source-langsmith-workspaces",
-      langsmithWorkspaces: [
-        {
-          apiKeyEnv: "OPENWIKI_LANGSMITH_API_KEY_ACME",
-          apiKey: "",
-          region: "eu",
-          projects: ["proj-b"],
-        },
-      ],
-    });
-    expect(frame).toContain("proj-b");
-  });
-
   test("source-path prompts for the local Git repository directory", () => {
     const frame = promptFrame({ step: "source-path", input: "/repo/here" });
     expect(frame).toContain("Choose the local Git repository directory.");
@@ -478,49 +436,6 @@ describe("Prompt", () => {
     });
     expect(frame).toContain("Type what OpenWiki should focus on");
     expect(frame).toContain("focus on the API");
-  });
-
-  test("source-langsmith-workspaces lists the add and done actions", () => {
-    const frame = promptFrame({ step: "source-langsmith-workspaces" });
-    expect(frame).toContain("LangSmith workspaces to document.");
-    expect(frame).toContain("Add a workspace");
-    expect(frame).toContain("Done");
-  });
-
-  test("source-langsmith-key uses the draft env key and masks the value", () => {
-    const frame = promptFrame({
-      step: "source-langsmith-key",
-      langsmithDraft: {
-        apiKeyEnv: "OPENWIKI_LANGSMITH_API_KEY_ACME",
-        apiKey: "",
-        region: "us",
-        projects: [],
-      },
-      input: "lsv2-secret",
-    });
-    expect(frame).toContain("OPENWIKI_LANGSMITH_API_KEY_ACME=");
-    expect(frame).not.toContain("lsv2-secret");
-  });
-
-  test("source-langsmith-key falls back to a default env key without a draft", () => {
-    const frame = promptFrame({ step: "source-langsmith-key" });
-    expect(frame).toContain("OPENWIKI_LANGSMITH_API_KEY=");
-  });
-
-  test("source-langsmith-projects prompts for comma-separated projects", () => {
-    const frame = promptFrame({
-      step: "source-langsmith-projects",
-      input: "proj-a, proj-b",
-    });
-    expect(frame).toContain("Which projects should this wiki document");
-    expect(frame).toContain("proj-a, proj-b");
-  });
-
-  test("source-langsmith-region lists the LangSmith regions", () => {
-    const frame = promptFrame({ step: "source-langsmith-region" });
-    expect(frame).toContain("Which LangSmith region");
-    expect(frame).toContain("US");
-    expect(frame).toContain("EU");
   });
 
   test("global-cron-mode uses code-mode copy for a code wiki", () => {

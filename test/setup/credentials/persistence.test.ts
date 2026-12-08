@@ -14,7 +14,6 @@ function makeOptions(
   return {
     nextApiKey: null,
     nextBaseUrl: null,
-    nextLangSmithKey: null,
     nextModelId: null,
     nextProvider: "anthropic",
     runMode: "code",
@@ -149,26 +148,6 @@ describe("buildCredentialEnvUpdates", () => {
       makeEnv({ OPENWIKI_PROVIDER: "openai" }),
     );
     expect(providerDefault.OPENWIKI_REASONING_EFFORT).toBe("");
-  });
-
-  test("turns tracing on and pins the project for a non-empty langsmith key", () => {
-    const updates = buildCredentialEnvUpdates(
-      makeOptions({ nextProvider: "anthropic", nextLangSmithKey: "ls-key" }),
-      makeEnv({ OPENWIKI_PROVIDER: "anthropic" }),
-    );
-    expect(updates.LANGSMITH_API_KEY).toBe("ls-key");
-    expect(updates.LANGCHAIN_PROJECT).toBe("openwiki");
-    expect(updates.LANGCHAIN_TRACING_V2).toBe("true");
-  });
-
-  test("treats a blank langsmith key as an explicit tracing off switch", () => {
-    const updates = buildCredentialEnvUpdates(
-      makeOptions({ nextProvider: "anthropic", nextLangSmithKey: "" }),
-      makeEnv({ OPENWIKI_PROVIDER: "anthropic" }),
-    );
-    expect(updates.LANGSMITH_API_KEY).toBe("");
-    expect(updates.LANGCHAIN_TRACING_V2).toBe("false");
-    expect(updates).not.toHaveProperty("LANGCHAIN_PROJECT");
   });
 
   test("writes no credential key for the keyless local provider", () => {

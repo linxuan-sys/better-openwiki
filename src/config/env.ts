@@ -137,12 +137,9 @@ export const MANAGED_ENV_KEYS: readonly string[] = [
   OPENWIKI_BILIBILI_DEDEUSERID_ENV_KEY,
   "OPENWIKI_HTTPS_OAUTH_REDIRECT_URI",
   "OPENWIKI_OAUTH_CALLBACK_PORT",
-  "LANGSMITH_API_KEY",
-  "LANGCHAIN_PROJECT",
-  "LANGCHAIN_TRACING_V2",
 ];
 
-// Connector credentials and tracing key: always shown, independent of provider.
+// Connector credentials: always shown, independent of provider.
 const CONNECTOR_ENV_KEYS: readonly string[] = [
   OPENWIKI_NOTION_TOKEN_ENV_KEY,
   OPENWIKI_NOTION_MCP_CLIENT_ID_ENV_KEY,
@@ -168,7 +165,6 @@ const CONNECTOR_ENV_KEYS: readonly string[] = [
   OPENWIKI_BILIBILI_DEDEUSERID_ENV_KEY,
   "OPENWIKI_HTTPS_OAUTH_REDIRECT_URI",
   "OPENWIKI_OAUTH_CALLBACK_PORT",
-  "LANGSMITH_API_KEY",
 ];
 
 const GENERAL_SETTINGS_ENV_KEYS: readonly string[] = [
@@ -221,14 +217,10 @@ export function getCredentialDiagnosticEnvKeys(
 }
 
 /**
- * Keys dumped in the agent's environment debug line: every managed key plus the
- * LangChain endpoint override that OpenWiki reads but never persists. Derived
- * from {@link MANAGED_ENV_KEYS} so it cannot drift.
+ * Keys dumped in the agent's environment debug line. Derived from
+ * {@link MANAGED_ENV_KEYS} so it cannot drift.
  */
-export const DEBUG_ENV_KEYS: readonly string[] = [
-  ...MANAGED_ENV_KEYS,
-  "LANGCHAIN_ENDPOINT",
-];
+export const DEBUG_ENV_KEYS: readonly string[] = [...MANAGED_ENV_KEYS];
 
 const managedEnvKeys: readonly string[] = MANAGED_ENV_KEYS;
 
@@ -357,9 +349,9 @@ async function saveOpenWikiEnvLocked(updates: EnvMap): Promise<void> {
     delete nextEnv[key];
   }
 
-  // An empty value means "not set" (e.g. skipping the optional LangSmith key),
-  // so drop the key rather than persisting KEY="" which would later read back
-  // as configured. Also self-heals any empty values left by earlier writes.
+  // An empty value means "not set", so drop the key rather than persisting
+  // KEY="" which would later read back as configured. Also self-heals any
+  // empty values left by earlier writes.
   for (const key of Object.keys(nextEnv)) {
     if (nextEnv[key] === "") {
       delete nextEnv[key];

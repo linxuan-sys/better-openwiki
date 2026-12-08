@@ -346,7 +346,7 @@ describe("template + source labelling", () => {
       "repository",
     );
     // Any other source falls back to the generic, name-interpolated prompt.
-    const generic = sourceOption("langsmith");
+    const generic = sourceOption("notion");
     expect(getSourceDescriptionPrompt(generic)).toBe(
       `Describe what OpenWiki should look for in ${generic.displayName}.`,
     );

@@ -18,8 +18,6 @@ import {
   getConfigModeName,
   getDefaultCodeRepoRootPath,
   getInitialStep,
-  getLangsmithRegionLabel,
-  getLangsmithRegionSelectionIndex,
   getNextStepAfterApiKey,
   getNextStepAfterProvider,
   getRunModeName,
@@ -35,7 +33,6 @@ import {
   needsBaseUrlStep,
   needsCredentialSetup,
   needsCredentialStep,
-  needsLangSmithStep,
   nextSetupStep,
   orderedSetupSteps,
   resolveStepStatus,
@@ -67,26 +64,20 @@ vi.mock("../../../src/setup/onboarding.ts", async (importOriginal) => {
  * these sequences are the wizard's static decision table for every provider.
  */
 const SPINE_BY_PROVIDER: Record<string, string[]> = {
-  openai: ["provider", "api-key", "model", "langsmith"],
-  anthropic: ["provider", "api-key", "model", "langsmith"],
-  gemini: ["provider", "api-key", "model", "langsmith"],
-  openrouter: ["provider", "api-key", "model", "langsmith"],
-  deepseek: ["provider", "api-key", "model", "langsmith"],
-  zhipuai: ["provider", "api-key", "model", "langsmith"],
-  lmstudio: ["provider", "model", "langsmith"],
-  "openai-compatible": [
-    "provider",
-    "api-key",
-    "base-url",
-    "model",
-    "langsmith",
-  ],
-  azure: ["provider", "api-key", "base-url", "model", "langsmith"],
-  fireworks: ["provider", "api-key", "model", "langsmith"],
-  baseten: ["provider", "api-key", "model", "langsmith"],
-  nebius: ["provider", "api-key", "model", "langsmith"],
-  nvidia: ["provider", "api-key", "model", "langsmith"],
-  mistral: ["provider", "api-key", "model", "langsmith"],
+  openai: ["provider", "api-key", "model"],
+  anthropic: ["provider", "api-key", "model"],
+  gemini: ["provider", "api-key", "model"],
+  openrouter: ["provider", "api-key", "model"],
+  deepseek: ["provider", "api-key", "model"],
+  zhipuai: ["provider", "api-key", "model"],
+  lmstudio: ["provider", "model"],
+  "openai-compatible": ["provider", "api-key", "base-url", "model"],
+  azure: ["provider", "api-key", "base-url", "model"],
+  fireworks: ["provider", "api-key", "model"],
+  baseten: ["provider", "api-key", "model"],
+  nebius: ["provider", "api-key", "model"],
+  nvidia: ["provider", "api-key", "model"],
+  mistral: ["provider", "api-key", "model"],
 };
 
 /** Every environment key any test in this file reads or writes. */
@@ -94,8 +85,6 @@ const MANAGED_KEYS = [
   "OPENWIKI_PROVIDER",
   "OPENWIKI_MODEL_ID",
   "OPENWIKI_REASONING_EFFORT",
-  "LANGSMITH_API_KEY",
-  "LANGCHAIN_TRACING_V2",
   getProviderApiKeyEnvKey("openai"),
   getProviderApiKeyEnvKey("openai-compatible"),
   getProviderApiKeyEnvKey("deepseek"),
@@ -146,7 +135,6 @@ describe("orderedSetupSteps", () => {
       "api-key",
       "base-url",
       "model",
-      "langsmith",
       "code-repo-confirm",
     ]);
     expect(nextSetupStep("provider", "openai-compatible", "code", false)).toBe(
@@ -164,12 +152,7 @@ describe("orderedSetupSteps", () => {
   test("the keyless local provider has no credential step at all", () => {
     const steps = orderedSetupSteps("lmstudio", "code", false);
 
-    expect(steps).toEqual([
-      "provider",
-      "model",
-      "langsmith",
-      "code-repo-confirm",
-    ]);
+    expect(steps).toEqual(["provider", "model", "code-repo-confirm"]);
     expect(credentialStep("lmstudio")).toBeNull();
     expect(needsCredentialStep("lmstudio")).toBe(false);
     expect(isCredentialConfigured("lmstudio")).toBe(true);
@@ -272,14 +255,13 @@ describe("nextSetupStep", () => {
     expect(nextSetupStep("provider", "openai", "personal", false)).toBe(
       "api-key",
     );
-    expect(nextSetupStep("model", "openai", "code", false)).toBe("langsmith");
-    expect(nextSetupStep("langsmith", "openai", "code", false)).toBe(
+    expect(nextSetupStep("model", "openai", "code", false)).toBe(
       "code-repo-confirm",
     );
   });
 
   test("returns null for the last step, an off-spine step, or a null step", () => {
-    expect(nextSetupStep("langsmith", "openai", "personal", false)).toBeNull();
+    expect(nextSetupStep("model", "openai", "personal", false)).toBeNull();
     expect(nextSetupStep("template", "openai", "personal", false)).toBeNull();
     expect(nextSetupStep(null, "openai", "personal", false)).toBeNull();
   });
@@ -295,7 +277,6 @@ describe("getWizardManagedEnvKeys", () => {
       "OPENAI_COMPATIBLE_BASE_URL",
       "OPENWIKI_MODEL_ID",
       "OPENWIKI_REASONING_EFFORT",
-      "LANGSMITH_API_KEY",
     ]);
   });
 
@@ -304,7 +285,6 @@ describe("getWizardManagedEnvKeys", () => {
 
     expect(keys).toContain("OPENWIKI_PROVIDER");
     expect(keys).toContain("OPENWIKI_MODEL_ID");
-    expect(keys).toContain("LANGSMITH_API_KEY");
     expect(keys).toContain(getProviderApiKeyEnvKey("openai"));
     expect(keys.every((key) => typeof key === "string")).toBe(true);
   });
@@ -338,14 +318,6 @@ describe("resolveStepStatus", () => {
   });
 });
 
-describe("needsLangSmithStep", () => {
-  test("is unanswered only when neither a key nor a tracing decision exists", () => {
-    expect(needsLangSmithStep({})).toBe(true);
-    expect(needsLangSmithStep({ LANGSMITH_API_KEY: "lsv2_key" })).toBe(false);
-    expect(needsLangSmithStep({ LANGCHAIN_TRACING_V2: "false" })).toBe(false);
-  });
-});
-
 describe("onboarding-config accessors", () => {
   test("getConfigModeId prefers modeId then falls back to templateId", () => {
     expect(getConfigModeId(config({ modeId: "code" }))).toBe("code");
@@ -369,7 +341,7 @@ describe("onboarding-config accessors", () => {
   });
 });
 
-describe("run-mode and region label getters", () => {
+describe("run-mode label getters", () => {
   test("getRunModeName resolves known modes and echoes unknown ones", () => {
     expect(getRunModeName("code")).toBe("Code");
     expect(getRunModeName("personal")).toBe("Personal");
@@ -382,18 +354,8 @@ describe("run-mode and region label getters", () => {
     expect(getRunModeSelectionIndex("bogus" as never)).toBe(0);
   });
 
-  test("langsmith region getters resolve label and index, defaulting to US", () => {
-    expect(getLangsmithRegionSelectionIndex("us")).toBe(0);
-    expect(getLangsmithRegionSelectionIndex("eu")).toBe(1);
-    expect(getLangsmithRegionSelectionIndex("bogus" as never)).toBe(0);
-    expect(getLangsmithRegionLabel("us")).toBe(
-      "US (https://api.smith.langchain.com)",
-    );
-    expect(getLangsmithRegionLabel("bogus" as never)).toBe("bogus");
-  });
-
   test("getSourceOption resolves a known source and falls back to the first", () => {
-    expect(getSourceOption("langsmith").id).toBe("langsmith");
+    expect(getSourceOption("notion").id).toBe("notion");
     expect(getSourceOption("git-repo").id).toBe("git-repo");
     expect(getSourceOption("bogus" as never)).toBe(getSourceOption("git-repo"));
   });
@@ -554,21 +516,19 @@ const SCHEDULE = {
   updatedAt: "2026-01-01T00:00:00Z",
 };
 
-/** Env for a fully satisfied openai run: provider, key, model, and tracing. */
+/** Env for a fully satisfied openai run: provider, key, and model. */
 function configureCompleteOpenai(): void {
   const apiKey = getProviderApiKeyEnvKey("openai");
   if (!apiKey) throw new Error("openai must define an api key env var");
   set("OPENWIKI_PROVIDER", "openai");
   set(apiKey, "sk-test");
   set("OPENWIKI_MODEL_ID", "gpt-test");
-  set("LANGSMITH_API_KEY", "lsv2_key");
 }
 
 describe("needsCredentialSetup waterfall", () => {
   test("requires setup when a catalog provider's key is missing", () => {
     set("OPENWIKI_PROVIDER", "zhipuai");
     set("OPENWIKI_MODEL_ID", "glm-4.5");
-    set("LANGSMITH_API_KEY", "lsv2_key");
 
     expect(needsCredentialSetup(null)).toBe(true);
   });
@@ -586,20 +546,12 @@ describe("needsCredentialSetup waterfall", () => {
     vi.mocked(isOpenWikiOnboardingCompleteSync).mockReturnValue(false);
   });
 
-  test("requires setup when only the langsmith decision is missing", () => {
-    configureCompleteOpenai();
-    set("LANGSMITH_API_KEY", undefined);
-
-    expect(needsCredentialSetup(null)).toBe(true);
-  });
-
   test("requires setup when only a base url is missing", () => {
     const apiKey = getProviderApiKeyEnvKey("openai-compatible");
     if (!apiKey) throw new Error("openai-compatible must define an api key");
     set("OPENWIKI_PROVIDER", "openai-compatible");
     set(apiKey, "sk-test");
     set("OPENWIKI_MODEL_ID", "gpt-test");
-    set("LANGSMITH_API_KEY", "lsv2_key");
 
     // Credential and model gates pass but the base-url gate keeps setup on.
     expect(needsCredentialSetup(null)).toBe(true);
@@ -662,7 +614,7 @@ describe("getInitialStep waterfall", () => {
     expect(getInitialStep(null, "lmstudio")).toBe("model");
   });
 
-  test("routes to model, then langsmith, once credentials are met", () => {
+  test("routes to model once credentials are met", () => {
     const apiKey = getProviderApiKeyEnvKey("openai");
     if (!apiKey) throw new Error("openai must define an api key env var");
     set("OPENWIKI_PROVIDER", "openai");
@@ -671,8 +623,11 @@ describe("getInitialStep waterfall", () => {
     // No model id anywhere yet, so the model step comes next.
     expect(getInitialStep(null, "openai")).toBe("model");
 
-    // A per-run override satisfies the model gate; langsmith is next.
-    expect(getInitialStep("gpt-run", "openai")).toBe("langsmith");
+    // A per-run override satisfies the model gate; code mode lands on repo
+    // confirmation next.
+    expect(getInitialStep("gpt-run", "openai", config(), "code")).toBe(
+      "code-repo-confirm",
+    );
   });
 
   test("walks the onboarding tail in personal mode", () => {
@@ -756,66 +711,6 @@ describe("getInitialStep waterfall", () => {
   });
 });
 
-/**
- * The LangSmith step is optional, and both entry-point routers (getInitialStep
- * and getNextStepAfterApiKey) must gate it on the same two-signal check as
- * needsLangSmithStep: a recorded tracing decision (LANGCHAIN_TRACING_V2) counts
- * as answered even when no key is stored. The row that regressed before this was
- * unified is "declined" (LANGCHAIN_TRACING_V2="false", no key): the naive
- * `!LANGSMITH_API_KEY` check re-prompted it on every re-run.
- */
-describe("LangSmith skip-router gating", () => {
-  const empty = createEmptyOnboardingConfig();
-
-  /** Configures a valid openai provider so routing reaches the LangSmith gate. */
-  function reachLangSmithGate(): void {
-    const apiKey = getProviderApiKeyEnvKey("openai");
-    if (!apiKey) throw new Error("openai must define an api key env var");
-    set("OPENWIKI_PROVIDER", "openai");
-    set(apiKey, "sk-test");
-    set("OPENWIKI_MODEL_ID", "gpt-test");
-  }
-
-  // Each row is [label, LANGSMITH_API_KEY, LANGCHAIN_TRACING_V2, showsLangSmith].
-  const cases: Array<
-    [string, string | undefined, string | undefined, boolean]
-  > = [
-    ["neither key nor decision recorded", undefined, undefined, true],
-    ["a stored api key", "lsv2_key", undefined, false],
-    ["a declined tracing decision", undefined, "false", false],
-    ["an enabled tracing decision", undefined, "true", false],
-  ];
-
-  for (const [label, key, tracing, showsLangSmith] of cases) {
-    test(`getInitialStep ${
-      showsLangSmith ? "shows" : "skips"
-    } LangSmith with ${label}`, () => {
-      reachLangSmithGate();
-      set("LANGSMITH_API_KEY", key);
-      set("LANGCHAIN_TRACING_V2", tracing);
-
-      // Model id present via env, empty code config: the only fork left is the
-      // LangSmith gate, then code-repo-confirm once it is satisfied.
-      expect(getInitialStep(null, "openai", empty, "code")).toBe(
-        showsLangSmith ? "langsmith" : "code-repo-confirm",
-      );
-    });
-
-    test(`getNextStepAfterApiKey ${
-      showsLangSmith ? "shows" : "skips"
-    } LangSmith with ${label}`, () => {
-      set("LANGSMITH_API_KEY", key);
-      set("LANGCHAIN_TRACING_V2", tracing);
-
-      // modelIdOverride satisfies the model gate, so the LangSmith gate is the
-      // next fork; code mode with an empty config lands on code-repo-confirm.
-      expect(getNextStepAfterApiKey("openai", "gpt-run", empty, "code")).toBe(
-        showsLangSmith ? "langsmith" : "code-repo-confirm",
-      );
-    });
-  }
-});
-
 describe("getNextStepAfter* chain", () => {
   const empty = createEmptyOnboardingConfig();
 
@@ -859,7 +754,6 @@ describe("getNextStepAfter* chain", () => {
 
   test("getNextStepAfterApiKey forces the model step when asked", () => {
     set("OPENWIKI_MODEL_ID", "gpt-test");
-    set("LANGSMITH_API_KEY", "lsv2_key");
     // Even with a model id present, forceModelStep re-shows the model step.
     expect(getNextStepAfterApiKey("openai", null, empty, "code", true)).toBe(
       "model",
@@ -870,19 +764,13 @@ describe("getNextStepAfter* chain", () => {
     );
   });
 
-  test("getNextStepAfterApiKey walks model, langsmith, and the onboarding tail", () => {
+  test("getNextStepAfterApiKey walks model and the onboarding tail", () => {
     // No model id and no override -> model step.
     expect(getNextStepAfterApiKey("openai", null, empty, "personal")).toBe(
       "model",
     );
 
-    // Model satisfied via override, no langsmith key -> langsmith step.
-    expect(getNextStepAfterApiKey("openai", "gpt-run", empty, "personal")).toBe(
-      "langsmith",
-    );
-
-    // Model + langsmith satisfied -> onboarding tail (personal).
-    set("LANGSMITH_API_KEY", "lsv2_key");
+    // Model satisfied via override -> onboarding tail (personal).
     expect(getNextStepAfterApiKey("openai", "gpt-run", empty, "personal")).toBe(
       "template",
     );
@@ -930,7 +818,6 @@ describe("getNextStepAfter* chain", () => {
   });
 
   test("getNextStepAfterApiKey routes code mode to repo confirmation", () => {
-    set("LANGSMITH_API_KEY", "lsv2_key");
     expect(getNextStepAfterApiKey("openai", "gpt-run", empty, "code")).toBe(
       "code-repo-confirm",
     );

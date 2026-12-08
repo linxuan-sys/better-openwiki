@@ -5,8 +5,6 @@ import { Header } from "../../../src/cli/components/header.tsx";
 import { stripAnsi as plain } from "./ansi.ts";
 
 const HEADER_ENV_KEYS = [
-  "LANGCHAIN_TRACING_V2",
-  "LANGSMITH_API_KEY",
   "OPENWIKI_REASONING_EFFORT",
   "OPENWIKI_PROVIDER",
   "OPENWIKI_MODEL_ID",
@@ -71,19 +69,6 @@ describe("Header", () => {
     expect(frame).toContain("directory:");
     expect(frame).toContain("Development dry run");
     expect(frame).toContain("/exit");
-  });
-
-  test("reports tracing disabled when the env vars are absent", () => {
-    const { lastFrame } = render(<Header compact modelId="m" subtitle="s" />);
-    expect(plain(lastFrame())).toContain("LangSmith tracing disabled");
-  });
-
-  test("reports tracing enabled when both env vars are set", () => {
-    process.env.LANGCHAIN_TRACING_V2 = "true";
-    process.env.LANGSMITH_API_KEY = "sk-test";
-
-    const { lastFrame } = render(<Header compact modelId="m" subtitle="s" />);
-    expect(plain(lastFrame())).toContain("LangSmith tracing enabled");
   });
 
   test("shows a saved reasoning effort in both header layouts", () => {

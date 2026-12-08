@@ -1723,7 +1723,7 @@ export function formatEnvironmentDebugValue(
     return "unset";
   }
 
-  if (key === "LANGCHAIN_ENDPOINT" || key.endsWith("_BASE_URL")) {
+  if (key.endsWith("_BASE_URL")) {
     return formatUrlDebugValue(value);
   }
 

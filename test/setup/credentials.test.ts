@@ -8,7 +8,6 @@ import {
   getOAuthAuthorizationStatusText,
   hydrateRunModeConfig,
   needsCredentialSetup,
-  needsLangSmithStep,
   nextSetupStep,
   orderedSetupSteps,
   resolveStepStatus,
@@ -17,8 +16,6 @@ import type { OpenWikiOnboardingConfig } from "../../src/setup/onboarding.ts";
 
 const ENV_KEYS = [
   "DEEPSEEK_API_KEY",
-  "LANGCHAIN_TRACING_V2",
-  "LANGSMITH_API_KEY",
   "LMSTUDIO_API_KEY",
   "OPENROUTER_API_KEY",
   "OPENAI_API_KEY",
@@ -50,38 +47,8 @@ describe("needsCredentialSetup", () => {
     process.env.OPENWIKI_PROVIDER = "bogus";
     process.env.OPENROUTER_API_KEY = "sk-or-v1-placeholder";
     process.env.OPENWIKI_MODEL_ID = "z-ai/glm-5.2";
-    process.env.LANGSMITH_API_KEY = "lsv2_placeholder";
 
     expect(needsCredentialSetup()).toBe(true);
-  });
-});
-
-describe("needsLangSmithStep", () => {
-  test("is required when neither a key nor a tracing decision is present", () => {
-    // Fresh install: the optional step has never been answered.
-    expect(needsLangSmithStep({})).toBe(true);
-  });
-
-  test("is not required after skipping (no key, tracing recorded as false)", () => {
-    // Skipping strips the empty LANGSMITH_API_KEY but records the decision in
-    // LANGCHAIN_TRACING_V2. This is the state that used to re-nag every run.
-    expect(needsLangSmithStep({ LANGCHAIN_TRACING_V2: "false" })).toBe(false);
-  });
-
-  test("is not required after entering a key (tracing recorded as true)", () => {
-    expect(
-      needsLangSmithStep({
-        LANGSMITH_API_KEY: "lsv2_real",
-        LANGCHAIN_TRACING_V2: "true",
-      }),
-    ).toBe(false);
-  });
-
-  test("is not required when a key is present without a tracing flag", () => {
-    // e.g. a shell-provided LANGSMITH_API_KEY: don't nag someone who has a key.
-    expect(needsLangSmithStep({ LANGSMITH_API_KEY: "lsv2_from_shell" })).toBe(
-      false,
-    );
   });
 });
 
@@ -167,7 +134,7 @@ describe("resolveStepStatus", () => {
   test("an unstarted, non-active step falls to its resting status", () => {
     expect(resolveStepStatus("model", "provider", false)).toBe("pending");
     expect(resolveStepStatus("model", null, false)).toBe("pending");
-    expect(resolveStepStatus("langsmith", "provider", false, "optional")).toBe(
+    expect(resolveStepStatus("model", "provider", false, "optional")).toBe(
       "optional",
     );
   });
@@ -177,7 +144,7 @@ describe("resolveStepStatus", () => {
     // you step back onto a completed row).
     expect(resolveStepStatus("model", "model", true)).toBe("current");
     // Done wins over an optional resting status.
-    expect(resolveStepStatus("langsmith", "model", true, "optional")).toBe(
+    expect(resolveStepStatus("provider", "model", true, "optional")).toBe(
       "done",
     );
   });
@@ -190,7 +157,6 @@ describe("orderedSetupSteps", () => {
     expect(orderedSetupSteps("lmstudio", "code", false)).toEqual([
       "provider",
       "model",
-      "langsmith",
       "code-repo-confirm",
     ]);
     expect(nextSetupStep("provider", "lmstudio", "code", false)).toBe("model");
@@ -202,12 +168,11 @@ describe("orderedSetupSteps", () => {
     );
   });
 
-  test("openai (code mode): provider, key, model, langsmith, then the tail", () => {
+  test("openai (code mode): provider, key, model, then the tail", () => {
     expect(orderedSetupSteps("openai", "code", false)).toEqual([
       "provider",
       "api-key",
       "model",
-      "langsmith",
       "code-repo-confirm",
     ]);
   });
@@ -227,7 +192,6 @@ describe("orderedSetupSteps", () => {
       "api-key",
       "base-url",
       "model",
-      "langsmith",
       "code-repo-confirm",
     ]);
   });
@@ -239,17 +203,16 @@ describe("orderedSetupSteps", () => {
       "provider",
       "api-key",
       "model",
-      "langsmith",
       "code-repo-confirm",
     ]);
   });
 
-  test("personal mode ends at langsmith with no template chooser or code tail", () => {
+  test("personal mode ends at model with no template chooser or code tail", () => {
     // The template is fixed by the run mode in personal mode, so the spine
     // skips the redundant Code/Personal chooser and walks straight into the
-    // wiki brief after langsmith.
+    // wiki brief after the model.
     const spine = orderedSetupSteps("openai", "personal", false);
-    expect(spine[spine.length - 1]).toBe("langsmith");
+    expect(spine[spine.length - 1]).toBe("model");
     expect(spine).not.toContain("template");
     expect(spine).not.toContain("code-repo-confirm");
   });
@@ -291,7 +254,6 @@ describe("getInitialStep", () => {
     process.env.OPENWIKI_PROVIDER = "deepseek";
     delete process.env.DEEPSEEK_API_KEY;
     process.env.OPENWIKI_MODEL_ID = "deepseek-v4-pro";
-    process.env.LANGSMITH_API_KEY = "lsv2_placeholder";
 
     expect(getInitialStep(null, "deepseek")).toBe("api-key");
   });
@@ -301,7 +263,6 @@ describe("getInitialStep", () => {
     process.env.OPENAI_COMPATIBLE_API_KEY = "gateway-key";
     delete process.env.OPENAI_COMPATIBLE_BASE_URL;
     process.env.OPENWIKI_MODEL_ID = "gateway-model";
-    process.env.LANGSMITH_API_KEY = "lsv2_placeholder";
 
     expect(getInitialStep(null, "openai-compatible")).toBe("base-url");
   });

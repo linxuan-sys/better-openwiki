@@ -8,6 +8,8 @@
 
 - No telemetry: removed the PostHog client, install ID, first-run disclosure, `--telemetry-file` flag, and the release build-channel stamp. Error-classification helpers used by diagnostics are kept; nothing about a run is reported anywhere.
 
+- Removed the LangSmith connector, setup step and tracing environment keys entirely.
+
 - Bilibili connector (personal mode): captures video metadata, timestamped closed captions and AI summaries from public bilibili APIs. Metadata works anonymously; captions and summaries use a `SESSDATA` login cookie stored in `~/.openwiki/.env`. Configure videos (URLs/BV ids) or UP host mids in `~/.openwiki/connectors/bilibili/config.json`, then `openwiki ingest bilibili`.
 
 - Durable default wiki language: `OPENWIKI_LANGUAGE` in `~/.openwiki/.env` applies when neither `--language` nor the wiki's recorded language pins one (precedence flag > history > env > `en`); invalid values are rejected.
@@ -58,8 +60,6 @@
 - [#1072](https://github.com/langchain-ai/openwiki/pull/1072) [`d4a4b26`](https://github.com/langchain-ai/openwiki/commit/d4a4b264cd7e6177f8957b81f6483c94a089d998) Thanks [@RaphaelFakhri](https://github.com/RaphaelFakhri)! - Keep combining marks in wiki search and read section anchors, so headings in scripts such as Devanagari or Thai, and headings with decomposed accents, get the same anchors as on GitHub.
 
 - [#1062](https://github.com/langchain-ai/openwiki/pull/1062) [`efb2f7e`](https://github.com/langchain-ai/openwiki/commit/efb2f7e4fa7c6d54083b2b335c22936ed167b83c) Thanks [@SU-AN-coder](https://github.com/SU-AN-coder)! - fix(pi): start the MCP bridge as Node or Bun under a compiled host
-
-- [#1054](https://github.com/langchain-ai/openwiki/pull/1054) [`653f671`](https://github.com/langchain-ai/openwiki/commit/653f67173a28944b94ead061113f29579b7c7764) Thanks [@anzal1](https://github.com/anzal1)! - fix: pin langsmith to ^0.9.0 so `npm install -g openwiki` no longer prints an ERESOLVE peer-dependency warning
 
 - [#1056](https://github.com/langchain-ai/openwiki/pull/1056) [`47cb6a6`](https://github.com/langchain-ai/openwiki/commit/47cb6a6103dd2cbae76282e2d1b601c48da1fe3e) Thanks [@MTG-Thomas](https://github.com/MTG-Thomas)! - Expose wiki search, section reads, and linked workspace discovery in Pi alongside the existing generation tools, honoring the configured OpenWiki directory.
 
@@ -132,10 +132,6 @@
 - [#966](https://github.com/langchain-ai/openwiki/pull/966) [`0f2060f`](https://github.com/langchain-ai/openwiki/commit/0f2060fe884a3a7bb7cc880c8c4f066267771483) Thanks [@waseem-k-08](https://github.com/waseem-k-08)! - Add a GitHub Copilot CLI integration: `openwiki integrations install copilot`.
 
 - [#975](https://github.com/langchain-ai/openwiki/pull/975) [`c5d7a6d`](https://github.com/langchain-ai/openwiki/commit/c5d7a6d8856e0fce3b471d7509b3fea2a0985edf) Thanks [@colifran](https://github.com/colifran)! - feat: add entra auth configuration and token provider
-
-### Patch Changes
-
-- [#972](https://github.com/langchain-ai/openwiki/pull/972) [`1d09d95`](https://github.com/langchain-ai/openwiki/commit/1d09d9526254dea6be83cbae090dc8db9f70ea30) Thanks [@eugeneliu-86](https://github.com/eugeneliu-86)! - feat: group a repository run's planner and page workers into one LangSmith thread, named "planning agent" and "worker agent: <page>"
 
 ## 0.6.1
 
@@ -368,8 +364,6 @@
 - [#635](https://github.com/langchain-ai/openwiki/pull/635) [`9fb0097`](https://github.com/langchain-ai/openwiki/commit/9fb009798a97baf0c0987b08cdac82233c801901) Thanks [@Bubblegunn](https://github.com/Bubblegunn)! - fix: sync bundled skills from read-only installations
 
 - [#550](https://github.com/langchain-ai/openwiki/pull/550) [`f7c9f13`](https://github.com/langchain-ai/openwiki/commit/f7c9f1339fd9c826987d284fbc38869f79bc3f1d) Thanks [@GautamSharma99](https://github.com/GautamSharma99)! - fix: strip terminal control sequences from streamed Markdown output
-
-- [#639](https://github.com/langchain-ai/openwiki/pull/639) [`8e6dc99`](https://github.com/langchain-ai/openwiki/commit/8e6dc9945ba7d1e0e3a734dddfdb843e91d96f63) Thanks [@Christian-Sidak](https://github.com/Christian-Sidak)! - feat: add apac region support for langsmith
 
 - [#622](https://github.com/langchain-ai/openwiki/pull/622) [`2865cd6`](https://github.com/langchain-ai/openwiki/commit/2865cd6432c48ab27c7c834ca08ec0a7d6647086) Thanks [@colifran](https://github.com/colifran)! - feat: add LEDGER, a longitudinal benchmark for wiki grounding and forgetting
 

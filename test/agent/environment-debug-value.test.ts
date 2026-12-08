@@ -65,11 +65,11 @@ describe("formatEnvironmentDebugValue – non-secret classification", () => {
 
 describe("formatEnvironmentDebugValue – URL-typed keys", () => {
   test("a plain URL is echoed with no redaction suffix", () => {
-    // LANGCHAIN_ENDPOINT routes through the URL formatter; a clean URL has
+    // A base-URL key routes through the URL formatter; a clean URL has
     // nothing to redact.
     expect(
       formatEnvironmentDebugValue(
-        "LANGCHAIN_ENDPOINT",
+        OPENAI_COMPATIBLE_BASE_URL_ENV_KEY,
         "https://api.example.com/v1",
       ),
     ).toBe('set(url="https://api.example.com/v1")');
@@ -77,7 +77,7 @@ describe("formatEnvironmentDebugValue – URL-typed keys", () => {
 
   test("credentials, query, and fragment are stripped from a URL value", () => {
     const result = formatEnvironmentDebugValue(
-      "LANGCHAIN_ENDPOINT",
+      OPENAI_COMPATIBLE_BASE_URL_ENV_KEY,
       "https://user:pass@api.example.com/v1?token=abc#frag",
     );
 
@@ -106,7 +106,7 @@ describe("formatEnvironmentDebugValue – URL-typed keys", () => {
     // throws and the formatter degrades to the generic preview shape instead
     // of crashing the debug dump.
     const result = formatEnvironmentDebugValue(
-      "LANGCHAIN_ENDPOINT",
+      OPENAI_COMPATIBLE_BASE_URL_ENV_KEY,
       "not a url value at all",
     );
 
