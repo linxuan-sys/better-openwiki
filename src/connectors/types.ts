@@ -1,4 +1,5 @@
 export type ConnectorId =
+  | "bilibili"
   | "custom-mcp"
   | "git-repo"
   | "google"

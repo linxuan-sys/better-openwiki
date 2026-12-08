@@ -3,18 +3,12 @@ import React from "react";
 import { render } from "ink";
 import { installCrashGuard } from "../agent/crash-guard.js";
 import { loadOpenWikiEnv } from "../config/env.js";
-import { firstRunNoticePending } from "../telemetry/index.js";
 import {
   commandLoadsEnvironment,
-  commandEmitsTelemetry,
   parseCommand,
   shouldRunNonInteractively,
   type CliCommand,
 } from "./commands.js";
-import {
-  FirstRunNotice,
-  renderFirstRunNoticeText,
-} from "./components/first-run-notice.js";
 import { shouldPrintStartupError } from "./run-mode.js";
 import { resolveStartupCommand } from "./startup.js";
 import { App } from "./app/app.js";
@@ -39,7 +33,7 @@ type StandardCliCommand = Exclude<
 
 // Register the last-resort handlers before any run starts, so a rejection that
 // escapes every catch (e.g. a subagent error surfacing on the microtask queue) is
-// recorded and stamped instead of hard-killing the process with no telemetry.
+// stamped instead of hard-killing the process with no interrupted marker.
 installCrashGuard();
 
 const argv = process.argv.slice(2);
@@ -70,14 +64,6 @@ async function runStandardCommand(
     isStdinTTY: Boolean(process.stdin.isTTY),
   });
 
-  // Decide once, before any event is sent, whether this is the first run on this
-  // machine (mints the install id). False when suppressed (opt-out or CI) or after
-  // the first run. How it is shown depends on the render path below.
-  let showFirstRunNotice = false;
-  if (commandEmitsTelemetry(command)) {
-    showFirstRunNotice = await firstRunNoticePending();
-  }
-
   if (command.kind === "link") {
     await runLinkCommand(command);
   } else if (command.kind === "workspace") {
@@ -96,21 +82,8 @@ async function runStandardCommand(
     process.stderr.write(`${command.message}\n`);
     process.exitCode = command.exitCode;
   } else if (shouldRunNonInteractively(command, process.stdin.isTTY === true)) {
-    // Non-TTY / print mode: framed text on stderr so piped stdout stays clean;
-    // gray only when stderr is a real terminal.
-    if (showFirstRunNotice) {
-      console.error(renderFirstRunNoticeText(process.stderr.isTTY === true));
-    }
     await runPrintCommand(command);
   } else {
-    // Interactive TUI: render the notice as a box above the app so it matches
-    // the rest of the interface.
-    render(
-      <>
-        {showFirstRunNotice ? <FirstRunNotice /> : null}
-        <App command={command} />
-      </>,
-      { exitOnCtrlC: false },
-    );
+    render(<App command={command} />, { exitOnCtrlC: false });
   }
 }

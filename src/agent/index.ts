@@ -96,7 +96,6 @@ import {
 } from "./utils.js";
 import { clearActiveRun, registerActiveRun } from "./crash-guard.js";
 import { inStage, inStageSync, tagErrorStage } from "../telemetry/index.js";
-import type { RunTelemetryContext } from "../telemetry/index.js";
 import { OpenWikiIgnore } from "./openwiki-ignore.js";
 
 export {
@@ -109,7 +108,6 @@ export async function runOpenWikiAgent(
   command: OpenWikiCommand,
   cwd = openWikiLocalWikiDir,
   options: OpenWikiRunOptions = {},
-  telemetryContext: RunTelemetryContext = {},
 ): Promise<OpenWikiRunResult> {
   const outputMode = options.outputMode ?? "local-wiki";
   const runtimeCwd = options.outputMode ? cwd : openWikiLocalWikiDir;
@@ -133,9 +131,7 @@ export async function runOpenWikiAgent(
     outputMode === "repository" && (command === "init" || command === "update");
 
   if (isRepositoryGeneration) {
-    const config = await resolveRunConfig(options, (resolved) => {
-      telemetryContext.provider = resolved;
-    });
+    const config = await resolveRunConfig(options);
     const model = inStageSync(
       "build",
       () =>
@@ -164,10 +160,6 @@ export async function runOpenWikiAgent(
       { errorClass: "agent_error" },
     );
 
-    if (generation.skipped) {
-      telemetryContext.outcome = "noop";
-    }
-
     return {
       command,
       model: config.modelId,
@@ -184,13 +176,7 @@ export async function runOpenWikiAgent(
     `openwikiignore.patterns=${openWikiIgnore.patterns.length}`,
   );
 
-  // Published onto the shared context the instant the provider is resolved, so a
-  // failure later in the run still attributes the provider. It stays undefined
-  // only if the very first resolution step throws. The single telemetry boundary
-  // (withRunTelemetry) reads this context to record the run.
-  const config = await resolveRunConfig(options, (resolved) => {
-    telemetryContext.provider = resolved;
-  });
+  const config = await resolveRunConfig(options);
 
   return await runOpenWikiAgentCore(
     command,
@@ -208,14 +194,9 @@ export async function runOpenWikiAgent(
 /**
  * Resolves everything the run needs before the agent is built: provider,
  * credentials, model id, and retry count. Any throw here is tagged `config` so
- * the failure telemetry locates it to the resolution stage. `onProviderResolved`
- * fires the moment the provider is known, letting the caller attribute a failure
- * that happens later in resolution to the right provider.
+ * the failure is located to the resolution stage.
  */
-async function resolveRunConfig(
-  options: OpenWikiRunOptions,
-  onProviderResolved: (provider: OpenWikiProvider) => void,
-): Promise<{
+async function resolveRunConfig(options: OpenWikiRunOptions): Promise<{
   provider: OpenWikiProvider;
   modelId: string;
   providerRetryAttempts: number;
@@ -224,7 +205,6 @@ async function resolveRunConfig(
 }> {
   try {
     const provider = resolveConfiguredProvider();
-    onProviderResolved(provider);
 
     const providerBaseUrl = resolveProviderBaseUrl(provider);
     emitDebug(options, `provider=${provider}`);

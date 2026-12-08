@@ -61,8 +61,7 @@
     "postbuild": "node -e \"require('fs').chmodSync('dist/cli/cli.js', 0o755)\"",
     "prebuild": "pnpm run clean",
     "prepack": "pnpm run build",
-    "release": "pnpm run stamp:channel && pnpm run build && changeset publish",
-    "stamp:channel": "node scripts/stamp-build-channel.cjs",
+    "release": "pnpm run build && changeset publish",
     "start": "node dist/cli/cli.js",
     "sync:models": "node scripts/sync-models.mjs",
     "test": "pnpm run typecheck && pnpm run build && pnpm run coverage",
@@ -85,7 +84,6 @@
     "langchain": "^1.5.10",
     "langsmith": "^0.9.0",
     "marked": "^18.0.11",
-    "posthog-node": "^5.51.4",
     "react": "^19.3.0",
     "yaml": "^2.9.0",
     "zod": "^4.6.7"

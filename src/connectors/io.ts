@@ -1,4 +1,4 @@
-import { chmod, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   ensureConnectorHome,
@@ -65,6 +65,21 @@ export async function writeRawJson(
   await ensureConnectorHome(connectorId);
   const filePath = path.join(getConnectorRawDir(connectorId), runId, filename);
   await writePrivateJson(filePath, value);
+
+  return filePath;
+}
+
+export async function writeRawText(
+  connectorId: ConnectorId,
+  runId: string,
+  filename: string,
+  value: string,
+): Promise<string> {
+  await ensureConnectorHome(connectorId);
+  const filePath = path.join(getConnectorRawDir(connectorId), runId, filename);
+  await mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
+  await writeFile(filePath, value, { encoding: "utf8", mode: 0o600 });
+  await chmod(filePath, 0o600);
 
   return filePath;
 }

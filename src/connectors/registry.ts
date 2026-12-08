@@ -1,3 +1,4 @@
+import { createBilibiliConnector } from "./sources/bilibili.js";
 import { createGitRepoConnector } from "./sources/git-repo.js";
 import { createGmailConnector } from "./sources/gmail.js";
 import { createHackerNewsConnector } from "./sources/hackernews.js";
@@ -10,6 +11,7 @@ import { openWikiConnectorsDisplayPath } from "../config/openwiki-home.js";
 import type { ConnectorId, ConnectorRuntime } from "./types.js";
 
 export const CONNECTOR_IDS = [
+  "bilibili",
   "custom-mcp",
   "git-repo",
   "notion",
@@ -26,6 +28,7 @@ export function createConnectorRegistry(): Record<
   ConnectorRuntime
 > {
   return {
+    bilibili: createBilibiliConnector(),
     "custom-mcp": createMcpConnector({
       description: `Generic read-only MCP knowledge source. Point OpenWiki at any MCP server via ${openWikiConnectorsDisplayPath}/custom-mcp/config.json (HTTP or stdio transport). Prefer allowedTools and/or MCP readOnlyHint; do not guess mutating tools.`,
       displayName: "Custom MCP",

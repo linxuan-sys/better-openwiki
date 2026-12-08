@@ -26,10 +26,6 @@ import {
   readOpenWikiOnboardingConfig,
   saveOpenWikiOnboardingConfig,
 } from "../setup/onboarding.js";
-import {
-  withRunTelemetry,
-  type RunTelemetryContext,
-} from "../telemetry/index.js";
 import { exportStaticVisualizer } from "../visualize/static-export.js";
 import { runVisualizeServer } from "../visualize/server.js";
 import type { CliCommand } from "./commands.js";
@@ -255,8 +251,8 @@ export async function runAuthCommand(
 }
 
 /**
- * Builds the telemetry context for a run from the parsed command. Flag names
- * only, never argument values.
+ * Runs a --print command: repo setup, code-mode connector pull, then the agent,
+ * collecting text and progress for stdout.
  */
 export async function runPrintCommand(
   command: Extract<CliCommand, { kind: "run" }>,
@@ -282,46 +278,31 @@ export async function runPrintCommand(
       modelId: command.modelId,
       outputMode: runtimeOutputMode,
       threadId: createOpenWikiThreadId(runtimeCwd),
-      telemetryFile: command.telemetryFile ?? undefined,
       onEvent: handlePrintEvent,
     };
 
-    // withRunTelemetry is the single boundary that records this run, wrapping repo
-    // setup and the connector pull as well as the agent so a throw in either
-    // pre-agent step is recorded rather than only surfaced on stderr below.
-    const telemetryContext: RunTelemetryContext = {};
+    if (command.mode === "code") {
+      await ensureCodeModeRepoSetup(runtimeCwd, {
+        createWorkflow: command.command === "init",
+      });
+    }
 
-    await withRunTelemetry(
-      command.command,
-      runOptions,
-      telemetryContext,
-      async () => {
-        if (command.mode === "code") {
-          await ensureCodeModeRepoSetup(runtimeCwd, {
-            createWorkflow: command.command === "init",
-          });
-        }
+    // Code-mode connectors (e.g. langsmith) pull their evidence and augment
+    // the agent message before the run, so --print behaves exactly like
+    // interactive.
+    const userMessage =
+      command.mode === "code" && command.command !== "chat"
+        ? await runCodeModeConnectors(
+            runtimeCwd,
+            command.userMessage ?? undefined,
+            handlePrintEvent,
+          )
+        : command.userMessage;
 
-        // Code-mode connectors (e.g. langsmith) pull their evidence and augment
-        // the agent message before the run, so --print behaves exactly like
-        // interactive.
-        const userMessage =
-          command.mode === "code" && command.command !== "chat"
-            ? await runCodeModeConnectors(
-                runtimeCwd,
-                command.userMessage ?? undefined,
-                handlePrintEvent,
-              )
-            : command.userMessage;
-
-        await runOpenWikiAgent(
-          command.command,
-          runtimeCwd,
-          { ...runOptions, userMessage },
-          telemetryContext,
-        );
-      },
-    );
+    await runOpenWikiAgent(command.command, runtimeCwd, {
+      ...runOptions,
+      userMessage,
+    });
 
     const text = output.join("").trim();
 

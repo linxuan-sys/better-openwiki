@@ -33,6 +33,7 @@ export const ONBOARDING_TEMPLATES = [
     id: "personal",
     name: "Personal",
     sourceIds: [
+      "bilibili",
       "custom-mcp",
       "git-repo",
       "google",
@@ -47,6 +48,7 @@ export const ONBOARDING_TEMPLATES = [
       "Custom MCP",
       "Web Search (Tavily)",
       "Hacker News",
+      "Bilibili",
       "X/Twitter",
     ],
     suggestedGoal:
@@ -213,6 +215,20 @@ export const SOURCE_OPTIONS = [
       "No account setup is required for Hacker News.",
       "OpenWiki uses public Hacker News feed and search APIs.",
       "Describe the topics, keywords, users, or story types OpenWiki should watch on the next screen.",
+    ],
+    secretInputs: [],
+  },
+  {
+    displayName: "Bilibili",
+    examples: [
+      "Capture captions and AI summaries of talks and tutorials I watch.",
+      "Track new videos from a few UP hosts and keep their key points.",
+    ],
+    id: "bilibili",
+    instructions: [
+      "No account is required for public video metadata.",
+      `Captions and AI summaries need a login cookie: put OPENWIKI_BILIBILI_SESSDATA in ${openWikiEnvDisplayPath} (copy SESSDATA from a logged-in bilibili browser session).`,
+      "Paste video URLs or BV ids on the next screen, or add UP host mids in the connector config later.",
     ],
     secretInputs: [],
   },

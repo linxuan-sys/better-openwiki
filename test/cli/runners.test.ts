@@ -46,16 +46,6 @@ vi.mock("../../src/setup/onboarding.ts", () => ({
   readOpenWikiOnboardingConfig: vi.fn(() => ({})),
   saveOpenWikiOnboardingConfig: vi.fn(),
 }));
-vi.mock("../../src/telemetry/index.ts", () => ({
-  withRunTelemetry: vi.fn(
-    async (
-      _command: unknown,
-      _options: unknown,
-      _context: unknown,
-      run: () => Promise<unknown>,
-    ) => run(),
-  ),
-}));
 vi.mock("../../src/visualize/server.ts", () => ({
   runVisualizeServer: vi.fn(),
 }));

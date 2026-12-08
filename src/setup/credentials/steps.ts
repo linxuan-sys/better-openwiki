@@ -733,6 +733,10 @@ export function getSourceDescriptionPrompt(source: SourceSetupOption): string {
     return "Describe the topics, keywords, users, or story types OpenWiki should watch on Hacker News.";
   }
 
+  if (source.id === "bilibili") {
+    return "Paste bilibili video URLs or BV ids (separated by spaces or newlines).";
+  }
+
   if (source.id === "git-repo") {
     return "Describe what OpenWiki should understand about this repository.";
   }
@@ -956,6 +960,20 @@ export function getStaticSourceConfig(
       maxResultsPerQuery: 20,
       queries,
       queryTags: ["story"],
+    };
+  }
+
+  if (sourceId === "bilibili") {
+    return {
+      enabled: true,
+      includeAiSummary: true,
+      maxItemsPerMid: 10,
+      maxPagesPerVideo: 5,
+      mids: [],
+      videos: query
+        .split(/[\s,;]+/u)
+        .map((value) => value.trim())
+        .filter((value) => value.length > 0),
     };
   }
 

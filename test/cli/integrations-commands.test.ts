@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import {
-  commandEmitsTelemetry,
   commandLoadsEnvironment,
   getHelpText,
   parseCommand,
@@ -205,10 +204,9 @@ describe("host command isolation", () => {
     ["integrations", "list"],
     ["integrations", "install", "codex"],
     ["mcp"],
-  ])("%j bypasses credentials and telemetry", (...argv) => {
+  ])("%j bypasses credentials", (...argv) => {
     const command = parseCommand(argv);
 
     expect(commandLoadsEnvironment(command)).toBe(false);
-    expect(commandEmitsTelemetry(command)).toBe(false);
   });
 });

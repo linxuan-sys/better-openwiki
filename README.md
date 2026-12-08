@@ -297,6 +297,10 @@ With LangSmith tracing on, the planner and each page worker are separate traces,
 
 </details>
 
+### Output language
+
+`--language <bcp47>` (or `-l`) sets the wiki language for one run; an update without it inherits the language recorded in `openwiki/.last-update.json`. To pin a default for every new wiki without repeating the flag, set `OPENWIKI_LANGUAGE` in `~/.openwiki/.env`, for example `OPENWIKI_LANGUAGE=zh-CN`. Precedence is flag > the wiki's recorded language > `OPENWIKI_LANGUAGE` > `en`, and an unrecognized value is rejected instead of silently generating English.
+
 <a id="local-state-directory"></a>
 
 <details>
@@ -405,7 +409,7 @@ After each run, OpenWiki validates every `mermaid` fence. A diagram that fails v
 
 ## Connect your sources
 
-Beyond repository docs, OpenWiki has nine built-in connectors. In `personal` mode, OpenWiki ingests knowledge from the tools you already use, synthesizing them into your local wiki. First-run onboarding offers setup for **Custom MCP, local git repositories, Notion, Gmail, X/Twitter, Web Search, and Hacker News**. Slack is also available with its OAuth app and HTTPS callback configured.
+Beyond repository docs, OpenWiki has ten built-in connectors. In `personal` mode, OpenWiki ingests knowledge from the tools you already use, synthesizing them into your local wiki. First-run onboarding offers setup for **Custom MCP, local git repositories, Notion, Gmail, X/Twitter, Web Search, Hacker News, and Bilibili**. Slack is also available with its OAuth app and HTTPS callback configured.
 
 Start a personal wiki with `openwiki personal --init`, then authenticate and ingest sources as needed:
 
@@ -428,6 +432,22 @@ During an ingestion run, deterministic connector tools write raw data and manife
 - `slack` uses Slack's Web API with OAuth user and bot tokens to ingest scoped conversations and search results.
 - `web-search` uses Tavily through LangChain and requires `TAVILY_API_KEY`.
 - `hackernews` uses the public Hacker News feed and search APIs, with no credentials required.
+- `bilibili` uses public bilibili APIs for video metadata, closed captions, and AI summaries. No credentials are needed for metadata; captions and AI summaries require a login cookie.
+
+**Bilibili connector.** Put `OPENWIKI_BILIBILI_SESSDATA` (the `SESSDATA` cookie from a logged-in bilibili browser session) into `~/.openwiki/.env`; `OPENWIKI_BILIBILI_BILI_JCT` and `OPENWIKI_BILIBILI_DEDEUSERID` are optional. Then list videos or UP hosts in `~/.openwiki/connectors/bilibili/config.json`:
+
+```json
+{
+  "enabled": true,
+  "videos": ["https://www.bilibili.com/video/BV1xx411c7mD", "BV1yy411c7mE"],
+  "mids": ["2"],
+  "maxItemsPerMid": 10,
+  "maxPagesPerVideo": 5,
+  "includeAiSummary": true
+}
+```
+
+Run `openwiki ingest bilibili`. Each video becomes one Markdown file under `~/.openwiki/connectors/bilibili/raw/<run>/` with its description, timestamped captions (when available), and AI summary. Treat `SESSDATA` like a password: it is a full login session.
 
 `openwiki auth <provider>` runs a local browser OAuth flow, saves returned tokens into `~/.openwiki/.env`, creates connector config when possible, and discovers MCP tools for MCP-backed providers. Slack and Gmail require app client credentials to already be set in that file; Notion uses dynamic client registration for hosted MCP; X uses OAuth 2.0 with PKCE. `openwiki auth configure <provider>` and `openwiki auth tools <provider>` are advanced retry commands.
 
@@ -610,20 +630,7 @@ In chat, `/api-key` updates the current provider key and `/langsmith-key` update
 
 ## Telemetry
 
-OpenWiki collects anonymous, aggregate usage data to understand how the tool is used and improve it. Telemetry is on by default and easy to turn off.
-
-**Collected** on a single `openwiki_run` event, keyed by a random install ID in `~/.openwiki/install-id`: the command (init / update), the outcome (success / failure / no-op) with a coarse error category on failure (never the message), and at setup only, the brain mode, model provider, and configured connector names.
-
-**Never collected:** file contents, repository data or names, credentials, prompts, model output, connector payloads, error messages, file paths, URLs, model IDs, run duration, or your IP address. Interactive chat, `auth`, and `ingest` are not recorded. Scheduled/CI runs are tagged as anonymous reliability data under a shared CI identifier and never counted as installs.
-
-Opt out with either environment variable, or add the first line to `~/.openwiki/.env` to disable permanently:
-
-```sh
-export OPENWIKI_TELEMETRY_DISABLED=1
-export DO_NOT_TRACK=1   # cross-tool standard
-```
-
-To see exactly what a run would send, add `--telemetry-file=<path>` to any run.
+OpenWiki sends no telemetry. This fork removed the PostHog analytics client, the install ID, the first-run disclosure notice, and the `--telemetry-file` flag entirely. Nothing about your runs is reported anywhere: the only network traffic is the model API calls and connector fetches you configure yourself.
 
 ## Contributing
 

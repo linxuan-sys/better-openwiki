@@ -117,3 +117,72 @@ describe("createRunContext language inheritance", () => {
     }
   });
 });
+
+describe("createRunContext configured default language", () => {
+  const ENV_KEY = "OPENWIKI_LANGUAGE";
+
+  function withEnv<T>(value: string | undefined, run: () => Promise<T>) {
+    const prior = process.env[ENV_KEY];
+    if (value === undefined) delete process.env[ENV_KEY];
+    else process.env[ENV_KEY] = value;
+    return run().finally(() => {
+      if (prior === undefined) delete process.env[ENV_KEY];
+      else process.env[ENV_KEY] = prior;
+    });
+  }
+
+  test("a configured default applies when nothing else pins a language", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "openwiki-run-context-"));
+    try {
+      await withEnv("zh-CN", async () => {
+        expect(await createRunContext(cwd, "repository")).toMatchObject({
+          language: "zh-CN",
+        });
+      });
+      await withEnv(undefined, async () => {
+        expect(await createRunContext(cwd, "repository")).toMatchObject({
+          language: "en",
+        });
+      });
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  test("the wiki history and an explicit flag both outrank the configured default", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "openwiki-run-context-"));
+    try {
+      await writeLastUpdateMetadata(
+        "update",
+        cwd,
+        "model-x",
+        "local-wiki",
+        "complete",
+        "ja",
+      );
+      await withEnv("zh-CN", async () => {
+        expect(await createRunContext(cwd, "local-wiki")).toMatchObject({
+          language: "ja",
+        });
+        expect(await createRunContext(cwd, "local-wiki", "ko")).toMatchObject({
+          language: "ko",
+        });
+      });
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  test("an invalid configured default is rejected, not silently English", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "openwiki-run-context-"));
+    try {
+      await withEnv("korean", async () => {
+        await expect(createRunContext(cwd, "repository")).rejects.toThrow(
+          "korean",
+        );
+      });
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});

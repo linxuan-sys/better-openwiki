@@ -10,6 +10,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import {
   OPEN_WIKI_DIR,
+  OPENWIKI_LANGUAGE_ENV_KEY,
   PAGE_MANIFEST_PATH,
   UPDATE_METADATA_PATH,
 } from "../config/constants.js";
@@ -21,6 +22,7 @@ import {
 import {
   getPrimaryLanguageSubtag,
   requireResolvedLanguage,
+  resolveLanguage,
 } from "../platform/language.js";
 import {
   readOpenWikiOnboardingConfig,
@@ -75,10 +77,25 @@ export async function createRunContext(
   // producing a mix of the old and new language. An unrecognized value never
   // reaches here: every entry point rejects one before any run work starts.
   const requestedLanguage = requireResolvedLanguage(language);
+  // A durable default in ~/.openwiki/.env (OPENWIKI_LANGUAGE) applies when
+  // neither the flag nor the wiki's own history pins a language. An invalid
+  // value is rejected loudly instead of silently generating English.
+  const configuredLanguage = resolveLanguage(
+    process.env[OPENWIKI_LANGUAGE_ENV_KEY],
+  );
+  if (configuredLanguage.kind === "unrecognized") {
+    throw new Error(configuredLanguage.message);
+  }
   // English is materialized as "en" rather than encoded by an absent key, so the
   // wiki's language is always explicit in metadata and every run inherits a
   // concrete value.
-  const effectiveLanguage = requestedLanguage ?? lastUpdate?.language ?? "en";
+  const effectiveLanguage =
+    requestedLanguage ??
+    lastUpdate?.language ??
+    (configuredLanguage.kind === "resolved"
+      ? configuredLanguage.language
+      : undefined) ??
+    "en";
   const languageContext = { language: effectiveLanguage };
   const wikiGoal = await readRunWikiGoal(cwd, outputMode);
 

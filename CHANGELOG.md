@@ -4,6 +4,12 @@
 
 ### Minor Changes
 
+- No telemetry: removed the PostHog client, install ID, first-run disclosure, `--telemetry-file` flag, and the release build-channel stamp. Error-classification helpers used by diagnostics are kept; nothing about a run is reported anywhere.
+
+- Bilibili connector (personal mode): captures video metadata, timestamped closed captions and AI summaries from public bilibili APIs. Metadata works anonymously; captions and summaries use a `SESSDATA` login cookie stored in `~/.openwiki/.env`. Configure videos (URLs/BV ids) or UP host mids in `~/.openwiki/connectors/bilibili/config.json`, then `openwiki ingest bilibili`.
+
+- Durable default wiki language: `OPENWIKI_LANGUAGE` in `~/.openwiki/.env` applies when neither `--language` nor the wiki's recorded language pins one (precedence flag > history > env > `en`); invalid values are rejected.
+
 - Single OpenAI-wire engine: every provider now runs through `@langchain/openai`. Removed the native Anthropic, Bedrock, Gemini/Vertex, OpenRouter and Entra/ChatGPT/Copilot/Bob auth stacks and their SDK dependencies. Anthropic and Gemini remain as presets pointing at their vendors' OpenAI-compatible endpoints (vendor-native features such as extended-thinking signatures and prompt caching are not exposed); OpenRouter is a plain compatible preset with attribution headers and optional upstream pinning.
 - Vendored [models.dev](https://models.dev) catalog: 288 OpenAI-compatible presets (including Chinese providers and keyless local endpoints) with per-preset models, reasoning efforts and base-URL overrides. The catalog is frozen at build time (`src/config/models-catalog.json`); maintainers refresh it with `pnpm sync:models`. End users never fetch it at runtime.
 - One Custom (OpenAI-compatible) entry for private gateways, LiteLLM and Ollama: base URL + API key + free-text model ID, persisted to `~/.openwiki/.env`.

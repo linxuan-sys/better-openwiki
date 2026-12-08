@@ -1,6 +1,3 @@
-import { describeErrorForTelemetry } from "../telemetry/errors.js";
-import { recordRunSafe } from "../telemetry/record-run-safe.js";
-
 import type { OpenWikiCommand, OpenWikiOutputMode } from "./types.js";
 import {
   persistRunMetadataIfChanged,
@@ -14,8 +11,7 @@ import {
  */
 export interface ActiveRunRecord {
   /**
-   * Command of the in-flight run. Only init/update reach telemetry; chat is dropped
-   * downstream by `recordRunSafe`, but the stamp still runs for it.
+   * Command of the in-flight run, written into the interrupted stamp.
    */
   command: OpenWikiCommand;
 
@@ -30,7 +26,7 @@ export interface ActiveRunRecord {
   modelId: string;
 
   /**
-   * Output mode; decides where the stamp lives and the recorded run's brain mode.
+   * Output mode; decides where the interrupted stamp lives.
    */
   outputMode: OpenWikiOutputMode;
 
@@ -85,16 +81,12 @@ export function getActiveRun(): ActiveRunRecord | undefined {
 
 /**
  * Shared post-mortem for both fatal signals. Best-effort throughout: the crash may
- * have destroyed state the recorder or stamper wants, so each side effect is wrapped
- * and swallowed independently, and the process still exits non-zero regardless.
- * Telemetry is awaited only so its flush has a chance to complete before the exit;
- * a failure in it never blocks the stamp or the exit.
+ * have destroyed state the stamper wants, so the side effect is wrapped and
+ * swallowed, and the process still exits non-zero regardless.
  *
- * A rejection that reaches here would otherwise kill the process with a raw stack, no
- * stamp, and no telemetry. Recording it means an escaped runtime rejection finally
- * appears in the data, classified and (when residual) fingerprinted by the same
- * boundary as every other failure; stamping it `interrupted` means the next
- * scheduled update retries instead of no-opping against a half-written wiki.
+ * A rejection that reaches here would otherwise kill the process with a raw stack
+ * and no stamp. Stamping it `interrupted` means the next scheduled update retries
+ * instead of no-opping against a half-written wiki.
  *
  * @param source - Which handler fired (`unhandledRejection`/`uncaughtException`);
  *   used only for the local stderr line.
@@ -110,23 +102,11 @@ export async function handleFatal(
   // between the two statements makes the claim atomic for the event loop, so the first
   // handler owns the crash and every later one sees `undefined` and only exits. Do not
   // move any await above this pair: doing so reintroduces the race where every
-  // rejection records the same run and one crash produces hundreds of events.
+  // rejection stamps the same run and one crash produces hundreds of writes.
   const active = getActiveRun();
   clearActiveRun();
 
   if (active) {
-    // Record the crash as a failure so it finally appears in the data, classified
-    // and fingerprinted by the same boundary as every other failure.
-    try {
-      await recordRunSafe(
-        active.command,
-        { outputMode: active.outputMode },
-        { outcome: "failure", ...describeErrorForTelemetry(error) },
-      );
-    } catch {
-      // Intentionally ignored: telemetry must never block the exit.
-    }
-
     // Stamp interrupted so the next scheduled update does not no-op against a
     // half-written wiki.
     try {
@@ -145,7 +125,7 @@ export async function handleFatal(
   }
 
   // The local stderr line intentionally carries the raw message: it is the user's
-  // own failure UX on their own terminal and never enters telemetry.
+  // own failure UX on their own terminal.
   const message = error instanceof Error ? error.message : String(error);
   process.stderr.write(`OpenWiki run failed (${source}): ${message}\n`);
 

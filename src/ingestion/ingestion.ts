@@ -28,10 +28,6 @@ import type {
   OpenWikiRunOptions,
   OpenWikiRunResult,
 } from "../agent/types.js";
-import {
-  withRunTelemetry,
-  type RunTelemetryContext,
-} from "../telemetry/index.js";
 
 const INGESTION_WINDOW_HOURS = 24;
 
@@ -189,15 +185,7 @@ async function runSourceIngestion({
       }),
     };
 
-    // withRunTelemetry is the single boundary that records this per-source update
-    // run, matching the CLI paths so ingestion runs land in telemetry too.
-    const telemetryContext: RunTelemetryContext = {};
-    const agentResult = await withRunTelemetry(
-      "update",
-      runOptions,
-      telemetryContext,
-      () => runOpenWikiAgent("update", cwd, runOptions, telemetryContext),
-    );
+    const agentResult = await runOpenWikiAgent("update", cwd, runOptions);
 
     return {
       agentResult,
@@ -402,6 +390,11 @@ export function createConnectorSynthesisGuidance(
     case "git-repo":
       return `
 - Use repository paths, branches, HEADs, dirty status, and recent commits as evidence. Route durable project status, blockers, and follow-ups into canonical pages instead of mirroring repository manifests.`;
+    case "bilibili":
+      return `
+- Treat each captured video as saved-context: one Markdown file per BV id with description, timestamped captions and an optional AI summary. Cite the video URL and UP host when promoting a claim.
+- Extract durable knowledge (techniques, decisions, explanations, recurring topics) into /themes.md or topic pages; keep titles, timestamps and caption excerpts in /sources/bilibili.md as a compact evidence index.
+- Captions and AI summaries are machine-generated and may be wrong or incomplete; label uncertain claims watchlist and never present them as confirmed without corroborating evidence.`;
     case "langsmith":
       return `
 - LangSmith runtime evidence has been pulled for the "langsmith" connector. Inspect it with openwiki_list_raw_items and openwiki_read_raw_item; the pull already ran, so do not re-ingest. The dump can be large: aggregate it (call counts, per-tool latency/token totals, repeated calls) rather than pasting it.
