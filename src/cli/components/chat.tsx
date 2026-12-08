@@ -719,14 +719,17 @@ export function ChatInput({
 
       const savedMode = secretInputMode;
       const savedProvider = savedMode.provider;
-      const baseUrlEnvKey = savedProvider
-        ? getProviderConfig(savedProvider).baseUrlEnvKey
+      const savedConfig = savedProvider
+        ? getProviderConfig(savedProvider)
         : undefined;
+      const baseUrlEnvKey = savedConfig?.baseUrlEnvKey;
       resetInput();
       setSecretInputMode(null);
       if (
         savedMode.kind === "api-key" &&
         savedProvider &&
+        savedConfig &&
+        !savedConfig.baseURL &&
         baseUrlEnvKey &&
         !process.env[baseUrlEnvKey]?.trim()
       ) {
