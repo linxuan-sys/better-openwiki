@@ -1,6 +1,8 @@
 import type { Key } from "ink";
 import {
   getProviderModelOptions,
+  OPENWIKI_MODEL_ID_ENV_KEY,
+  OPENWIKI_PROVIDER_ENV_KEY,
   type OpenWikiProvider,
 } from "../../config/constants.js";
 import { getReasoningCapability } from "../../config/reasoning.js";
@@ -240,20 +242,26 @@ export function getModelMenuOptions(
   currentModelId: string,
   currentProvider: OpenWikiProvider,
 ): ModelMenuOption[] {
+  const configuredProvider = process.env[OPENWIKI_PROVIDER_ENV_KEY]?.trim();
+  const configuredModel = process.env[OPENWIKI_MODEL_ID_ENV_KEY]?.trim();
+  if (!configuredProvider && !configuredModel) {
+    return [];
+  }
+  const presets = configuredProvider
+    ? getProviderModelOptions(currentProvider)
+    : [];
   const modelIds = Array.from(
     new Set(
       [
-        currentModelId,
-        ...getProviderModelOptions(currentProvider).map((model) => model.id),
+        configuredProvider ? currentModelId : (configuredModel ?? ""),
+        ...presets.map((model) => model.id),
       ].filter(Boolean),
     ),
   );
 
   return [
     ...modelIds.map((modelId) => {
-      const preset = getProviderModelOptions(currentProvider).find(
-        (model) => model.id === modelId,
-      );
+      const preset = presets.find((model) => model.id === modelId);
 
       return {
         kind: "model" as const,

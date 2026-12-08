@@ -375,6 +375,13 @@ export function ChatInput({
         return;
       }
 
+      if (getModelMenuOptions(currentModelId, currentProvider).length === 0) {
+        setError(null);
+        setNotice("No provider or model configured. Use /provider first.");
+        setInputValue("/model");
+        return;
+      }
+
       setError(null);
       setNotice("Choose a model, or type /model <model-id>.");
       setInputValue("/model");

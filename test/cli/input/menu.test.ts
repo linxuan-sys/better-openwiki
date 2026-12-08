@@ -1,5 +1,5 @@
 import type { Key } from "ink";
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   clampMenuIndex,
   getCommandOptionIndex,
@@ -21,6 +21,16 @@ import { SELECTABLE_OPENWIKI_PROVIDERS } from "../../../src/config/constants.ts"
 const ESC = String.fromCharCode(0x1b);
 const PROVIDER = "anthropic" as const;
 const MODEL = "claude-opus-4-8";
+
+beforeEach(() => {
+  process.env.OPENWIKI_PROVIDER = PROVIDER;
+  process.env.OPENWIKI_MODEL_ID = MODEL;
+});
+
+afterEach(() => {
+  delete process.env.OPENWIKI_PROVIDER;
+  delete process.env.OPENWIKI_MODEL_ID;
+});
 
 /**
  * Builds a fully-populated ink Key with every flag false except the overrides.
@@ -171,6 +181,13 @@ describe("getModelMenuOptions", () => {
       (option) => option.kind === "model" && option.modelId === MODEL,
     );
     expect(rows).toHaveLength(1);
+  });
+
+  test("shows nothing when neither provider nor model is configured", () => {
+    delete process.env.OPENWIKI_PROVIDER;
+    delete process.env.OPENWIKI_MODEL_ID;
+
+    expect(getModelMenuOptions("gpt-5.6-terra", "openai")).toEqual([]);
   });
 });
 
