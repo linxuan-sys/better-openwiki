@@ -4,6 +4,7 @@ import {
   getDefaultModelId,
   getProviderLabel,
   OPENWIKI_MODEL_ID_ENV_KEY,
+  OPENWIKI_PROVIDER_ENV_KEY,
   OPENWIKI_REASONING_EFFORT_ENV_KEY,
   OPENWIKI_VERSION,
   resolveConfiguredProvider,
@@ -63,12 +64,21 @@ export function Header({
   subtitle,
 }: HeaderProps) {
   const terminalColumns = process.stdout.columns ?? 80;
-  const displayModelId = sanitizeHeaderValue(
-    modelId ??
-      process.env[OPENWIKI_MODEL_ID_ENV_KEY] ??
-      getDefaultModelId(resolveConfiguredProvider()),
-    Math.max(8, terminalColumns - 12),
+  const hasProviderConfig = Boolean(
+    process.env[OPENWIKI_PROVIDER_ENV_KEY]?.trim(),
   );
+  const hasModelConfig = Boolean(
+    process.env[OPENWIKI_MODEL_ID_ENV_KEY]?.trim(),
+  );
+  const displayModelId =
+    hasProviderConfig || hasModelConfig
+      ? sanitizeHeaderValue(
+          modelId ??
+            process.env[OPENWIKI_MODEL_ID_ENV_KEY] ??
+            getDefaultModelId(resolveConfiguredProvider()),
+          Math.max(8, terminalColumns - 12),
+        )
+      : "No";
   const configuredReasoningEffort =
     process.env[OPENWIKI_REASONING_EFFORT_ENV_KEY]?.trim();
   const displayReasoningEffort = configuredReasoningEffort
@@ -78,7 +88,9 @@ export function Header({
       )
     : null;
   const configuredProvider = resolveConfiguredProvider();
-  const displayProvider = getProviderLabel(configuredProvider);
+  const displayProvider = hasProviderConfig
+    ? getProviderLabel(configuredProvider)
+    : "No";
   const displayDirectory = sanitizeHeaderValue(
     formatCwd(process.cwd()),
     Math.max(8, terminalColumns - 17),

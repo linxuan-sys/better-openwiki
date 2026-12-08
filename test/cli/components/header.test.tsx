@@ -8,6 +8,8 @@ const HEADER_ENV_KEYS = [
   "LANGCHAIN_TRACING_V2",
   "LANGSMITH_API_KEY",
   "OPENWIKI_REASONING_EFFORT",
+  "OPENWIKI_PROVIDER",
+  "OPENWIKI_MODEL_ID",
 ] as const;
 
 describe("Header", () => {
@@ -18,6 +20,8 @@ describe("Header", () => {
       saved[key] = process.env[key];
       delete process.env[key];
     }
+    process.env.OPENWIKI_PROVIDER = "anthropic";
+    process.env.OPENWIKI_MODEL_ID = "claude-opus-4-8";
   });
 
   afterEach(() => {
@@ -28,6 +32,19 @@ describe("Header", () => {
         process.env[key] = saved[key];
       }
     }
+  });
+
+  test("shows No for provider and model when nothing is configured", () => {
+    delete process.env.OPENWIKI_PROVIDER;
+    delete process.env.OPENWIKI_MODEL_ID;
+
+    const { lastFrame } = render(
+      <Header modelId={null} showLogo={false} subtitle="s" />,
+    );
+
+    const frame = plain(lastFrame());
+    expect(frame).toContain("provider: No");
+    expect(frame).toContain("model: No");
   });
 
   test("compact form shows the wordmark, provider, and explicit model id", () => {
