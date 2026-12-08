@@ -929,7 +929,7 @@ export function SlashMenu({
                 description={
                   row.id === currentProvider
                     ? "current"
-                    : `default model ${getDefaultModelId(row.id)}`
+                    : (getDefaultModelId(row.id).split("/").pop() ?? "")
                 }
                 isSelected={start + offset === menuState.selectedIndex}
                 key={row.id}
