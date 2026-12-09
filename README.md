@@ -1,6 +1,6 @@
 # better openwiki
 
-A leaner, self-hosted fork of [langchain-ai/openwiki](https://github.com/langchain-ai/openwiki) — one OpenAI-compatible engine, a frozen model catalog, zero telemetry, and a Bilibili connector for your personal knowledge wiki.
+A leaner, self-hosted fork of langchain-ai/openwiki — one OpenAI-compatible engine, a frozen model catalog, zero telemetry, and a Bilibili connector for your personal knowledge wiki.
 
 [English](#english) | [简体中文](#简体中文) | [日本語](#日本語) | [한국어](#한국어) | [Español](#español) | [Français](#français) | [Deutsch](#deutsch) | [Русский](#русский)
 
@@ -774,10 +774,7 @@ The original `langchain-ai/openwiki` README, unchanged:<!-- markdownlint-disable
 
 <div align="center">
 
-
 ### A living wiki for your code, your agents, and you.
-
-
 
 </div>
 
@@ -1006,7 +1003,7 @@ The dedicated token is intentional: pull requests created with the default `GITH
 
 ## Run OpenWiki directly
 
-You can also use OpenWiki's own [Deep Agents](https://github.com/langchain-ai/deepagentsjs) documentation agent, including for scheduled runs and personal wikis. After [installing the CLI](#1-install-openwiki), initialize a repository wiki:
+You can also use OpenWiki's own Deep Agents documentation agent, including for scheduled runs and personal wikis. After [installing the CLI](#1-install-openwiki), initialize a repository wiki:
 
 ```sh
 openwiki --init

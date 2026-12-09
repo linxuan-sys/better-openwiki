@@ -945,7 +945,7 @@ function warnOnProviderModelMismatch(
 
 // OpenRouter attribution headers, sent so OpenWiki's traffic is identifiable in
 // OpenRouter's provider dashboards.
-const OPENWIKI_SITE_URL = "https://github.com/langchain-ai/openwiki";
+const OPENWIKI_SITE_URL = "https://github.com/linxuan-sys/better-openwiki";
 const OPENWIKI_SITE_NAME = "OpenWiki";
 
 export function createModel(

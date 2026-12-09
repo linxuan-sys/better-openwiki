@@ -46,7 +46,6 @@
   "scripts": {
     "openwiki": "node dist/cli/cli.js",
     "build": "node ./node_modules/typescript7/bin/tsc -p tsconfig.json && node ./node_modules/typescript7/bin/tsc -p tsconfig.client.json && node scripts/copy-visualize-assets.cjs && node -e \"require('fs').copyFileSync('src/config/models-catalog.json','dist/config/models-catalog.json')\"",
-    "changeset:version": "changeset version",
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
     "coverage": "vitest run --coverage",
     "dev": "tsx src/cli/cli.tsx",
@@ -61,7 +60,6 @@
     "postbuild": "node -e \"require('fs').chmodSync('dist/cli/cli.js', 0o755)\"",
     "prebuild": "pnpm run clean",
     "prepack": "pnpm run build",
-    "release": "pnpm run build && changeset publish",
     "start": "node dist/cli/cli.js",
     "sync:models": "node scripts/sync-models.mjs",
     "test": "pnpm run typecheck && pnpm run build && pnpm run coverage",
@@ -100,8 +98,6 @@
     }
   },
   "devDependencies": {
-    "@changesets/changelog-github": "1.0.1",
-    "@changesets/cli": "3.0.3",
     "@eslint/js": "^10.0.1",
     "@types/better-sqlite3": "^9.6.0",
     "@types/jsdom": "^30.0.0",
