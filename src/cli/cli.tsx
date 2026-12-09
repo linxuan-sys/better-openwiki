@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { render } from "ink";
 import {
   restoreScreenOnExit,
   ScrollShell,
@@ -86,6 +87,10 @@ async function runStandardCommand(
     process.exitCode = command.exitCode;
   } else if (shouldRunNonInteractively(command, process.stdin.isTTY === true)) {
     await runPrintCommand(command);
+  } else if (process.stdin.isTTY !== true) {
+    // Piped or CI stdin: plain inline render, no alternate screen. Raw-mode
+    // input hooks stay inactive because Ink's stdin is not a TTY.
+    render(<App command={command} />, { exitOnCtrlC: false });
   } else {
     restoreScreenOnExit();
     const screen = withFullScreen(

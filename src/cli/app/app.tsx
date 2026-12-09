@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, useApp, useInput } from "ink";
+import { Box, useApp, useInput, useStdin } from "ink";
 import { scheduler } from "node:timers/promises";
 import { createOpenWikiThreadId, runOpenWikiAgent } from "../../agent/index.js";
 import type {
@@ -179,16 +179,20 @@ export function App({ command }: AppProps) {
     activeRunRenderTimer.current = null;
   }
 
-  useInput((input, key) => {
-    if (!key.ctrl || input !== "c" || interruptRequested.current) {
-      return;
-    }
+  const { stdin } = useStdin();
+  useInput(
+    (input, key) => {
+      if (!key.ctrl || input !== "c" || interruptRequested.current) {
+        return;
+      }
 
-    interruptRequested.current = true;
-    process.exitCode = 130;
-    cancelPendingRunLogRender();
-    requestProcessInterrupt(app.exit);
-  });
+      interruptRequested.current = true;
+      process.exitCode = 130;
+      cancelPendingRunLogRender();
+      requestProcessInterrupt(app.exit);
+    },
+    { isActive: (stdin as { isTTY?: boolean }).isTTY === true },
+  );
 
   function submitChatMessage(message: string) {
     if (isExitMessage(message)) {

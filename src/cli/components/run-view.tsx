@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Box, Text, useInput, useStdout } from "ink";
+import { Box, Text, useInput, useStdin, useStdout } from "ink";
 import type { OpenWikiCommand } from "../../agent/types.js";
 import type { CredentialDiagnostic } from "../../config/env.js";
 import type { OpenWikiIngestionResult } from "../../ingestion/ingestion.js";
@@ -411,6 +411,7 @@ function ExplorationMap({
   const visibleLines = lines.slice(scrollOffset, scrollOffset + viewportHeight);
   const isScrollable = lines.length > viewportHeight;
 
+  const { stdin } = useStdin();
   useInput(
     (input, key) => {
       if (input === "f" && !key.ctrl && !key.meta) {
@@ -442,7 +443,7 @@ function ExplorationMap({
         );
       });
     },
-    { isActive: isScrollable },
+    { isActive: isScrollable && (stdin as { isTTY?: boolean }).isTTY === true },
   );
 
   return (

@@ -1,4 +1,4 @@
-import { Box, useInput } from "ink";
+import { Box, useInput, useStdin } from "ink";
 import { useScreenSize, withFullScreen } from "fullscreen-ink";
 import { ScrollView, type ScrollViewRef } from "ink-scroll-view";
 import { useEffect, useRef, type PropsWithChildren } from "react";
@@ -37,14 +37,18 @@ export function ScrollShell({ children }: PropsWithChildren) {
     };
   }, []);
 
-  useInput((_input, key) => {
-    if (!key.pageUp && !key.pageDown) return;
-    scrollRef.current?.scrollBy(key.pageUp ? -10 : 10);
-    const view = scrollRef.current;
-    if (view) {
-      followingRef.current = view.getScrollOffset() >= view.getBottomOffset();
-    }
-  });
+  const { stdin } = useStdin();
+  useInput(
+    (_input, key) => {
+      if (!key.pageUp && !key.pageDown) return;
+      scrollRef.current?.scrollBy(key.pageUp ? -10 : 10);
+      const view = scrollRef.current;
+      if (view) {
+        followingRef.current = view.getScrollOffset() >= view.getBottomOffset();
+      }
+    },
+    { isActive: (stdin as { isTTY?: boolean }).isTTY === true },
+  );
 
   return (
     <Box flexDirection="column" height={height} width={width}>
