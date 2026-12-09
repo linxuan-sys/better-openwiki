@@ -1,12 +1,12 @@
 allowBuilds:
   better-sqlite3: true
   esbuild: true
-# Force patched versions of transitive dependencies flagged by Dependabot,
-# pnpm audit, or Trivy. js-yaml is pulled in only by @changesets/cli (both
-# majors coexist, so each keeps its own patched line); fast-uri is pulled
-# through @modelcontextprotocol/sdk -> ajv in the published runtime.
+# Force patched versions of transitive dependencies flagged by advisories,
+# pnpm audit, or Trivy. js-yaml keeps both majors on patched lines; fast-uri
+# is pulled through @modelcontextprotocol/sdk -> ajv in the published runtime.
 #   brace-expansion GHSA-mh99-v99m-4gvg, GHSA-rgw5-rvv9-x895,
 #                   CVE-2026-102277
+#   cross-spawn CVE-2026-137197, CVE-2026-137198, CVE-2026-137199
 #   fast-uri CVE-2026-75899, CVE-2026-75931, CVE-2026-75975, CVE-2026-76172,
 #            CVE-2026-84292, CVE-2026-84394, CVE-2026-86472
 #   hono CVE-2026-93981
@@ -23,6 +23,7 @@ allowBuilds:
 overrides:
   "@hono/node-server": 2.1.6
   brace-expansion: 5.0.12
+  cross-spawn: 7.1.1
   fast-uri: 3.1.9
   hono: 4.13.16
   ip-address: 10.7.4
