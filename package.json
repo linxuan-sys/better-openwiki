@@ -1,7 +1,7 @@
 {
   "name": "better-openwiki",
-  "version": "0.9.0",
-  "description": "A CLI that uses a DeepAgents documentation agent to generate and maintain an OpenWiki for a codebase.",
+  "version": "0.9.1",
+  "description": "A leaner, self-hosted fork of openwiki: one OpenAI-compatible engine, a frozen model catalog, zero telemetry, and a Bilibili connector for your personal knowledge wiki.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -23,7 +23,6 @@
     "integrations",
     "skills",
     "README.md",
-    "BETTER-OPENWIKI.md",
     "LICENSE"
   ],
   "keywords": [
