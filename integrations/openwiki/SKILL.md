@@ -49,6 +49,20 @@ OpenWiki owns run state, the page queue, Claims validation/persistence, indexes,
 provenance, and finalization. You own semantic repository research and the prose
 for the single page OpenWiki assigns you.
 
+## Connector ingestion
+
+A pasted Bilibili video URL or BV id is an explicit request to ingest that video:
+call `openwiki_ingest_connector` with `connectorId: "bilibili"` and
+`videos: [the URL or BV id]` (or `mids: [uploader id]`, or `queries: [keyword]`
+to search and ingest the top matches). No connector config edit is needed. Read
+the returned raw markdown and fold title, uploader, AI summary, and timestamped
+captions into the personal wiki (`/sources/bilibili.md` plus canonical topic
+pages). Captions and the AI summary need the login cookies
+`OPENWIKI_BILIBILI_SESSDATA`, `OPENWIKI_BILIBILI_BILI_JCT`, and
+`OPENWIKI_BILIBILI_DEDEUSERID`; without them report that only metadata was
+captured. Other connectors follow the same discipline: ingest on explicit
+request, then read the raw files before writing wiki prose.
+
 ## Required sequence
 
 1. Resolve the exact Git top-level with `git rev-parse --show-toplevel` (or

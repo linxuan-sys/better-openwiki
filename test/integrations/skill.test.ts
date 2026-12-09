@@ -96,6 +96,7 @@ describe("canonical OpenWiki host skill", () => {
     expect(toolNames).toEqual(
       [
         ...calls,
+        "openwiki_ingest_connector",
         "openwiki_list_workspaces",
         "openwiki_list_wikis",
         "openwiki_search",
