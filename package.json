@@ -101,7 +101,7 @@
     }
   },
   "devDependencies": {
-    "@changesets/changelog-github": "1.0.1",
+    "@changesets/changelog-github": "2.0.0",
     "@changesets/cli": "3.0.3",
     "@eslint/js": "^10.0.1",
     "@types/better-sqlite3": "^9.6.0",
@@ -111,7 +111,7 @@
     "@vitest/coverage-v8": "^5.0.5",
     "eslint": "^10.9.1",
     "ink-testing-library": "^4.0.0",
-    "jsdom": "^30.0.1",
+    "jsdom": "^31.0.1",
     "mermaid": "^12.2.0",
     "prettier": "^3.9.6",
     "tsx": "^4.23.12",
